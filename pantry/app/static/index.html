@@ -33,6 +33,7 @@
     <nav class="segmented" id="tabs" aria-label="Ansicht">
       <button type="button" data-tab="stock">Vorrat</button>
       <button type="button" data-tab="missing">Fehlt <span id="missing-count"></span></button>
+      <button type="button" data-tab="shopping">Einkauf</button>
       <button type="button" data-tab="history">Verlauf</button>
     </nav>
 
@@ -44,6 +45,38 @@
       <button id="import-open" class="link" type="button">Mehrere Artikel als Liste einfügen</button>
     </section>
     <section id="tab-missing" class="hidden"><div id="missing"></div></section>
+    <section id="tab-shopping" class="hidden">
+      <div id="shopping-error" class="error hidden" role="alert"></div>
+      <form id="connect" class="card hidden">
+        <h2>Listen verbinden</h2>
+        <p class="hint">Danach setzt die App fehlende Artikel selbst auf diese Bring-Liste und hakt sie nach dem Einräumen ab.</p>
+        <label class="field">Bring-Liste <select id="connect-bring" required></select></label>
+        <label class="field">Picnic-Warenkorb <select id="connect-picnic"></select></label>
+        <button class="btn-primary" type="submit">Verbinden</button>
+        <button id="connect-cancel" class="link hidden" type="button">Abbrechen</button>
+      </form>
+      <div id="list" class="hidden">
+        <div class="card">
+          <label class="check select-all"><input id="list-all" type="checkbox"> <span id="list-count"></span></label>
+          <ul id="list-items" class="rows"></ul>
+        </div>
+        <button id="sync" class="btn-primary" type="button"></button>
+        <details class="card more" id="terms-box">
+          <summary>Gespeicherte Suchbegriffe</summary>
+          <form id="term-form" class="add-row" autocomplete="off">
+            <input id="term-name" type="text" maxlength="80" placeholder="Artikel" aria-label="Artikel" required>
+            <input id="term-search" type="text" maxlength="120" placeholder="Suche" aria-label="Suchbegriff bei Picnic" required>
+            <button class="btn-small" type="submit" aria-label="Suchbegriff speichern">+</button>
+          </form>
+          <ul id="terms" class="rows"></ul>
+        </details>
+        <details class="card more" id="syncs-box">
+          <summary>Letzte Übertragungen</summary>
+          <ul id="syncs" class="rows"></ul>
+        </details>
+        <button id="connect-open" class="link" type="button">Andere Listen verbinden</button>
+      </div>
+    </section>
     <section id="tab-history" class="hidden"><ul id="history" class="card rows"></ul></section>
   </main>
 
@@ -76,6 +109,13 @@
           <option value="never">nie</option>
         </select>
       </label>
+      <label class="field">Suchbegriff bei Picnic <input id="f-search" type="text" maxlength="120" placeholder="Artikelname"></label>
+      <label class="field">Bei Picnic nachkaufen
+        <select id="f-by">
+          <option value="barcode">zuletzt eingeräumtes Produkt</option>
+          <option value="search">immer über den Suchbegriff</option>
+        </select>
+      </label>
       <p id="sheet-error" class="error hidden" role="alert"></p>
       <button id="sheet-merge" class="btn-secondary hidden" type="button">Beide Artikel zusammenführen</button>
       <button class="btn-primary" type="submit">Speichern</button>
@@ -85,6 +125,15 @@
         <button id="sheet-close" class="link" type="button">Schließen</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Transfer to Picnic -->
+  <dialog id="sync-dialog" class="sheet" aria-labelledby="sync-title">
+    <h2 id="sync-title" aria-live="polite"></h2>
+    <p id="sync-text" class="hint" aria-live="polite"></p>
+    <progress id="sync-bar" max="1" value="0" aria-label="Fortschritt"></progress>
+    <div id="sync-result"></div>
+    <button id="sync-close" class="btn-primary hidden" type="button">Fertig</button>
   </dialog>
 
   <!-- Paste a list -->

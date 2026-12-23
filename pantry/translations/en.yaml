@@ -8,3 +8,12 @@ configuration:
   claude_model:
     name: Claude model
     description: Model used for the name suggestions.
+  max_quantity:
+    name: Maximum quantity per item for Picnic
+    description: Protects against typos when sending to Picnic.
+  notification:
+    name: Notification after sending
+    description: Creates a Home Assistant notification after each transfer to Picnic.
+  notify_service:
+    name: Additional notify service
+    description: Optional, e.g. notify.mobile_app_my_phone.

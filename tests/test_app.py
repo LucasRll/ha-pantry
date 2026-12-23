@@ -49,7 +49,7 @@ def test_use_until_missing_and_undo(store):
     store.book(penne, "use")
     last = store.book(penne, "use")
     assert (last["article"]["quantity"], last["article"]["missing"]) == (0, True)
-    assert store.undo(last["booking"])["quantity"] == 1
+    assert store.undo(last["booking"])["article"]["quantity"] == 1
     with pytest.raises(StoreError):
         store.undo(last["booking"])
 
@@ -80,7 +80,7 @@ def test_used_up_without_stock_is_missing(store):
 
 def test_undone_first_booking_is_not_missing(store):
     a = store.ensure("Senf")
-    assert store.undo(store.book(a, "add")["booking"])["missing"] is False
+    assert store.undo(store.book(a, "add")["booking"])["article"]["missing"] is False
 
 
 # ---------- Names ----------

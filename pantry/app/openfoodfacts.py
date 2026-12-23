@@ -13,7 +13,7 @@ API_URL = os.environ.get("OFF_API_URL", "https://world.openfoodfacts.org") + "/a
 FIELDS = ("code,product_name,product_name_de,generic_name,generic_name_de,brands,quantity,categories_tags,"
           "ingredients_analysis_tags,labels_tags")
 # Open Food Facts asks for a meaningful User-Agent
-USER_AGENT = "HA-Pantry/0.1 (+https://github.com/LucasRll/ha-pantry)"
+USER_AGENT = "HA-Pantry/0.2 (+https://github.com/LucasRll/ha-pantry)"
 TIMEOUT_S = 8
 
 

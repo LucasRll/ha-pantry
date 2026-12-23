@@ -22,6 +22,21 @@ Tippe in der Liste auf den Namen. Dort änderst du Name, Kategorie, Zählweise, 
 | nachfragen | erscheint unter „Fehlt“ mit dem Hinweis „nachfragen“ |
 | nie | erscheint nicht unter „Fehlt“ |
 
+## Einkauf
+
+Öffne „Einkauf“ und verbinde deine Bring-Liste und den Picnic-Warenkorb. Beide müssen als Integration in Home Assistant eingerichtet sein.
+
+**Bring:** Fällt ein Artikel unter seinen Mindestbestand, setzt die App ihn auf die Liste. Räumst du ihn ein, wird er abgehakt. Was schon vor dem Verbinden gefehlt hat und Artikel mit der Regel „nachfragen“ wählst du unter „Fehlt“ selbst aus. Löscht jemand einen Eintrag in Bring, trägt die App ihn nicht von allein wieder ein.
+
+**Picnic:** Wähle Artikel und Mengen aus und tippe auf „an Picnic senden“. Die App legt sie nur in den Warenkorb, bestellt wird in der Picnic-App.
+
+| Produktwahl | Was im Warenkorb landet |
+|---|---|
+| Zuletzt | genau das Produkt, das zuletzt per Barcode eingeräumt wurde; kennt Picnic es nicht, der Suchbegriff |
+| Über Suchbegriff | der erste Treffer der Picnic-Suche |
+
+Übertragene Artikel werden in Bring abgehakt und gelten als unterwegs, bis du sie einräumst. Kommt etwas nicht an, tippe unter „Fehlt“ auf „Doch auf Bring“.
+
 ## Konfiguration
 
 | Option | Beschreibung |
@@ -29,6 +44,9 @@ Tippe in der Liste auf den Namen. Dort änderst du Name, Kategorie, Zählweise, 
 | Mindestbestand (Standard) | Sind weniger Packungen da, fehlt der Artikel. 1 heißt: erst wenn nichts mehr da ist. |
 | Claude API-Schlüssel | Optional. Wird nur gefragt, wenn die lokalen Regeln unsicher sind. |
 | Claude-Modell | Modell für die Namensvorschläge |
+| Höchstmenge | Obergrenze je Artikel beim Senden an Picnic |
+| Benachrichtigung | Meldung in Home Assistant nach jeder Übertragung |
+| Benachrichtigungsdienst | Optional, zusätzlich z. B. `notify.mobile_app_mein_handy` |
 
 ## Daten
 

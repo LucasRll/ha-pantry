@@ -15,7 +15,7 @@ ignore = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["pantry/app"]
+pythonpath = ["pantry/app", "tests"]
 
 [tool.mypy]
 check_untyped_defs = true

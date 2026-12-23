@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+Neues Modul Einkauf. Unter „Einkauf“ verbindest du zuerst deine Bring-Liste und den Picnic-Warenkorb.
+
+- Was unter den Mindestbestand fällt, kommt automatisch auf die Bring-Liste; Einräumen hakt es ab, Rückgängig nimmt es zurück
+- Unter „Fehlt“ steht, was schon auf Bring ist, was von Picnic unterwegs ist und was du noch auswählen kannst
+- Bring-Liste an Picnic senden, mit Auswahl, Mengen, Suchbegriffen, Fortschritt, Verlauf und Benachrichtigung
+- Picnic bekommt zuerst den Barcode des zuletzt eingeräumten Produkts, danach den Suchbegriff
+- „Milch“ wird erst gesendet, wenn ein Suchbegriff oder Barcode bekannt ist
+- Nach dem Senden zeigt die App den Inhalt des Picnic-Warenkorbs
+- Unterbrochene Picnic-Verbindungen werden vor dem Senden automatisch erneuert
+
 ## 0.1.0
 
 Erste Version mit dem Modul Vorrat:

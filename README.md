@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/LucasRll/ha-pantry/actions/workflows/ci.yml/badge.svg)](https://github.com/LucasRll/ha-pantry/actions/workflows/ci.yml)
 
-A Home Assistant app that keeps track of groceries and household items. Scan a product when you put it away, scan it again when it is used up.
+A Home Assistant app that keeps track of groceries and household items. Scan a product when you put it away, scan it again when it is used up. Whatever runs out lands on your Bring! list and from there in your Picnic cart.
 
 > [!NOTE]
 > This app is 100% AI-generated. Claude (Anthropic) wrote the code and the documentation. A human defined the requirements.
@@ -18,13 +18,15 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 - **Manual entry** with suggestions, including whole lists such as `2x Penne, Spinat`
 - **Counts packages**, or only "there / gone" for loose fruit and vegetables
 - **Minimum stock** with a default and a value per article, and a view of everything that is missing
+- **Bring! list:** missing articles are added automatically and checked off when you put them away
+- **Picnic cart:** send the Bring! list with one tap, with selection, quantities, search terms, progress and history. The exact product bought last is used if Picnic knows its barcode
 - **History with undo**, renaming and merging articles
 - Warning when Open Food Facts marks a new product as not vegan
 
 ## Roadmap
 
-1. Pantry (this version)
-2. Shopping: Bring! list and Picnic cart, replacing [ha-picnic-bring-sync](https://github.com/LucasRll/ha-picnic-bring-sync)
+1. Pantry (done)
+2. Shopping: Bring! list and Picnic cart, replacing [ha-picnic-bring-sync](https://github.com/LucasRll/ha-picnic-bring-sync) (done)
 3. Cooking: recipe ideas from the pantry, replacing [ha-ai-kochassistent](https://github.com/LucasRll/ha-ai-kochassistent)
 4. Photo recognition for fruit and vegetables, running locally
 5. Taking over a delivery in one step
@@ -35,7 +37,7 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 2. Install **Vorrat** and start it.
 3. Turn on **Show in sidebar**.
 
-Home Assistant OS or Supervised is required.
+Home Assistant OS or Supervised is required. For shopping, set up the [Bring!](https://www.home-assistant.io/integrations/bring/) and optionally the [Picnic](https://www.home-assistant.io/integrations/picnic/) integration, then connect the lists in the app under **Einkauf**.
 
 ## Configuration
 
@@ -44,11 +46,21 @@ Home Assistant OS or Supervised is required.
 | `min_stock` | `1` | An article is missing when fewer packages are left. Can be changed per article |
 | `claude_api_key` | – | Optional. Only asked when the local rules find no reliable name for a new barcode |
 | `claude_model` | `claude-haiku-5-5` | Model for these name suggestions |
+| `max_quantity` | `10` | Maximum quantity per item sent to Picnic |
+| `notification` | `false` | Create a Home Assistant notification after each transfer |
+| `notify_service` | – | Optional additional notify service |
+
+## How Picnic is used
+
+The app talks to Home Assistant only and needs no Bring! or Picnic credentials. It fills the cart but never places an order.
+
+Picnic drops idle connections, and the Home Assistant integration then fails once and shows the cart as unavailable until its next refresh. The app therefore refreshes the cart before a transfer and reloads the integration only if that does not help. If a request ends in an unclear state, it is reported and not repeated, so nothing is added twice.
 
 ## Data and privacy
 
 - Everything is stored in a SQLite database in `/data` and is part of Home Assistant backups. The app stops briefly during a backup.
 - Camera pictures never leave the device. Barcodes are decoded in the browser.
+- Shopping lists and carts are only accessed through your Home Assistant integrations.
 - For an unknown barcode, only its number is sent to [Open Food Facts](https://world.openfoodfacts.org).
 - With an API key, the product data and your article names are sent to the Claude API when a name is uncertain.
 - The app is only reachable through Home Assistant Ingress and runs with its own AppArmor profile.
@@ -72,6 +84,8 @@ npx eslint@9 pantry/app/static
 | `server.py` | HTTP server and JSON API |
 | `store.py` | SQLite database: articles, spellings, products, bookings |
 | `names.py`, `catalog.py` | Local rules and article list for uniform names |
+| `shopping.py`, `quantity.py` | Bring! list and transfer to Picnic |
+| `ha.py` | Home Assistant REST API |
 | `openfoodfacts.py` | Product lookup by barcode |
 | `claude.py` | Optional name suggestions |
 | `static/` | User interface and barcode scanner |

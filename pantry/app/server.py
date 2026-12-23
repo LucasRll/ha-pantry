@@ -6,6 +6,7 @@ import logging
 import mimetypes
 import os
 import re
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -14,6 +15,8 @@ import catalog
 import claude
 import names
 import openfoodfacts as off
+from ha import HAError, HomeAssistant
+from shopping import Shopping
 from store import NameTakenError, NotFoundError, Store, StoreError
 
 log = logging.getLogger("pantry")
@@ -44,7 +47,8 @@ class BadRequestError(Exception):
 
 
 def load_options(path: Path) -> dict:
-    options = {"min_stock": 1, "claude_api_key": "", "claude_model": "claude-haiku-5-5"}
+    options = {"min_stock": 1, "claude_api_key": "", "claude_model": "claude-haiku-5-5",
+               "max_quantity": 10, "notification": False, "notify_service": ""}
     try:
         saved = json.loads(path.read_text("utf-8"))
         options.update({k: v for k, v in saved.items() if v is not None})
@@ -54,13 +58,61 @@ def load_options(path: Path) -> dict:
 
 
 class App:
-    def __init__(self, store: Store, options: dict) -> None:
+    def __init__(self, store: Store, options: dict, ha: HomeAssistant | None = None) -> None:
         self.store = store
         self.options = options
+        self.shopping = Shopping(store, ha or HomeAssistant(), options)
 
     def state(self) -> dict:
-        return {"articles": self.store.articles(), "categories": catalog.CATEGORIES,
-                "min_stock": self.store.default_min}
+        rows = self.store.shopping()
+        articles = [{**a, "list": self.shopping.status(a["id"], rows)} for a in self.store.articles()]
+        return {"articles": articles, "categories": catalog.CATEGORIES, "min_stock": self.store.default_min,
+                "shopping": {"connected": bool(self.shopping.bring), "error": self.shopping.error}}
+
+    def _book(self, article_id: int, reason: str, amount: int = 1, barcode: str | None = None, user: str = "") -> dict:
+        before = self.store.article(article_id)["missing"]
+        result = self.store.book(article_id, reason, amount, barcode=barcode, user=user)
+        self.shopping.after_change(result["article"], reason, before, amount)
+        return {**result, "listed": self._listed(result["article"])}
+
+    def _listed(self, article: dict) -> bool:
+        """Is the article on its way to the Bring! list or already there?"""
+        return article["missing"] and self.shopping.status(article["id"], self.store.shopping()) in ("pending", "bring")
+
+    def undo(self, booking_id: int) -> dict:
+        missing = {a["id"]: a["missing"] for a in self.store.articles()}
+        result = self.store.undo(booking_id)
+        article = result["article"]
+        self.shopping.after_change(article, "undo", missing[article["id"]])
+        return result
+
+    def update(self, article_id: int, body: dict) -> dict:
+        before = self.store.article(article_id)["missing"]
+        article = self.store.update(article_id, body)
+        if article["missing"] != before:
+            self.shopping.after_change(article, "edit", before)
+        return article
+
+    def connect(self, body: dict) -> dict:
+        self.shopping.connect(str(body.get("bring") or ""), str(body.get("picnic") or ""))
+        return {"ok": True}
+
+    def request(self, body: dict) -> dict:
+        ids = body.get("articles")
+        if not isinstance(ids, list) or not ids or len(ids) > MAX_IMPORT:
+            raise BadRequestError("Bitte mindestens einen Artikel auswählen.")
+        self.shopping.request([_int(i) for i in ids])
+        return self.state()
+
+    def set_term(self, body: dict) -> dict:
+        self.store.set_term(str(body.get("name") or ""), body.get("search"), body.get("by"))
+        return {"terms": self.store.terms()}
+
+    def sync(self, body: dict) -> dict:
+        items = body.get("items")
+        if not isinstance(items, list) or not all(isinstance(i, dict) and i.get("uid") for i in items):
+            raise BadRequestError("Ungültige Anfrage.")
+        return self.shopping.start_sync({str(i["uid"]): _int(i.get("quantity")) for i in items})
 
     def suggest(self, query: str) -> list[str]:
         q = names.key(query)
@@ -88,7 +140,7 @@ class App:
         barcode, mode = _barcode(body), _mode(body)
         known = self.store.product(barcode)
         if known:
-            result = self.store.book(known["article_id"], mode, barcode=barcode, user=user)
+            result = self._book(known["article_id"], mode, barcode=barcode, user=user)
             return {"status": "booked", "vegan": known["vegan"], **result}
         note = ""
         try:
@@ -123,7 +175,7 @@ class App:
         info["vegan"] = vegan if vegan in ("vegan", "non-vegan", "maybe") else "unknown"
         article_id = self.store.ensure(str(body.get("name") or ""))
         self.store.link_product(barcode, article_id, info)
-        return self.store.book(article_id, mode, barcode=barcode, user=user)
+        return self._book(article_id, mode, barcode=barcode, user=user)
 
     def add(self, body: dict, user: str) -> dict:
         entries = names.split_entries(str(body.get("text") or ""))
@@ -131,11 +183,11 @@ class App:
             raise BadRequestError("Bitte einen Artikel eingeben.")
         if len(entries) > MAX_IMPORT:
             raise BadRequestError(f"Bitte höchstens {MAX_IMPORT} Artikel auf einmal.")
-        return {"results": [self.store.book(self.store.ensure(name), "add", amount, user=user)
+        return {"results": [self._book(self.store.ensure(name), "add", amount, user=user)
                             for name, amount in entries]}
 
     def book(self, article_id: int, body: dict, user: str) -> dict:
-        return self.store.book(article_id, str(body.get("reason")), body.get("amount", 1), user=user)
+        return self._book(article_id, str(body.get("reason")), body.get("amount", 1), user=user)
 
 
 def _barcode(body: dict) -> str:
@@ -218,6 +270,8 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                 self._json({"error": str(err), "merge_into": err.article_id}, 409)
             except NotFoundError as err:
                 self._json({"error": str(err)}, 404)
+            except HAError as err:
+                self._json({"error": str(err)}, 502)
             except (BadRequestError, StoreError) as err:
                 self._json({"error": str(err)}, 400)
             except Exception:  # last line of defence, details go to the log
@@ -242,6 +296,15 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                 "POST /api/scan": lambda: app.scan(body, self._user()),
                 "POST /api/confirm": lambda: app.confirm(body, self._user()),
                 "POST /api/add": lambda: app.add(body, self._user()),
+                "GET /api/shopping": lambda: app.shopping.overview(),
+                "GET /api/shopping/setup": lambda: app.shopping.setup(),
+                "POST /api/shopping/connect": lambda: app.connect(body),
+                "POST /api/shopping/request": lambda: app.request(body),
+                "GET /api/shopping/terms": lambda: {"terms": app.store.terms()},
+                "POST /api/shopping/terms": lambda: app.set_term(body),
+                "GET /api/sync": lambda: app.shopping.sync_status(),
+                "POST /api/sync": lambda: app.sync(body),
+                "GET /api/syncs": lambda: {"syncs": app.store.syncs()},
             }
             if route in simple:
                 self._json(simple[route]())
@@ -252,12 +315,12 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                 method, kind, ident, action = m.groups()
                 with_id = {
                     ("GET", "articles", None): lambda: app.store.details(int(ident)),
-                    ("POST", "articles", None): lambda: app.store.update(int(ident), body),
+                    ("POST", "articles", None): lambda: app.update(int(ident), body),
                     ("DELETE", "articles", None): lambda: app.store.delete(int(ident)),
                     ("POST", "articles", "book"): lambda: app.book(int(ident), body, self._user()),
                     ("POST", "articles", "merge"): lambda: app.store.merge(int(ident), _int(body.get("into"))),
                     ("DELETE", "products", None): lambda: app.store.unlink_product(ident),
-                    ("POST", "bookings", "undo"): lambda: app.store.undo(int(ident)),
+                    ("POST", "bookings", "undo"): lambda: app.undo(int(ident)),
                 }.get((method, kind, action))
                 if with_id:
                     self._json(with_id() or {"ok": True})
@@ -278,7 +341,10 @@ def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     options = load_options(DATA_DIR / "options.json")
     store = Store(DATA_DIR / "pantry.db", int(options["min_stock"]))
-    handler = make_handler(App(store, options), os.environ.get("ALLOW_ALL_CLIENTS") == "1")
+    app = App(store, options)
+    threading.Thread(target=app.shopping.run, daemon=True).start()
+    app.shopping.wake.set()  # make changes that were still open before a restart
+    handler = make_handler(app, os.environ.get("ALLOW_ALL_CLIENTS") == "1")
     server = ThreadingHTTPServer(("0.0.0.0", PORT), handler)
     server.daemon_threads = True
     log.info("Pantry is running on port %s (Claude fallback: %s)", PORT, "on" if options["claude_api_key"] else "off")

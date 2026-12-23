@@ -1,45 +1,10 @@
 import { liveCameraAllowed, loadDecoder, readPhoto, readVideo } from "./scanner.js";
-
-const $ = (id) => document.getElementById(id);
-const show = (node, on = true) => node.classList.toggle("hidden", !on);
-
-/** Builds an element. Text is always set as text, never as HTML. */
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) {
-    if (name === "class") node.className = value;
-    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
-    else if (name in node && name !== "role") node[name] = value;
-    else node.setAttribute(name, value);
-  }
-  node.append(...children.filter((c) => c !== null));
-  return node;
-}
-
-async function api(path, body, method = body ? "POST" : "GET") {
-  let res;
-  try {
-    res = await fetch(`api/${path}`, {
-      method,
-      headers: body ? { "Content-Type": "application/json" } : {},
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new Error("Keine Verbindung zur App.");
-  }
-  let data = {};
-  try { data = await res.json(); } catch { /* handled below */ }
-  if (!res.ok) throw Object.assign(new Error(data.error || `Fehler ${res.status}`), { data });
-  return data;
-}
-
-function showError(node, err) {
-  node.textContent = err ? err.message : "";
-  show(node, Boolean(err));
-}
+import { initShopping, loadShopping } from "./shopping.js";
+import { $, api, el, show, showError } from "./ui.js";
 
 // ---------- State and lists ----------
-let state = { articles: [], categories: [], min_stock: 1 };
+let state = { articles: [], categories: [], min_stock: 1, shopping: { connected: false, error: "" } };
+const skipped = new Set(); // missing articles the user does not want on the list right now
 let tab = "stock";
 
 const isLoose = (a) => a.counting === "loose";
@@ -51,6 +16,7 @@ async function refresh() {
     showError($("error"));
     render();
     if (tab === "history") await renderHistory();
+    if (tab === "shopping") await loadShopping();
   } catch (err) {
     showError($("error"), err);
   }
@@ -62,7 +28,8 @@ function setTab(name) {
     b.classList.toggle("active", b.dataset.tab === name);
     b.setAttribute("aria-pressed", String(b.dataset.tab === name));
   }
-  for (const t of ["stock", "missing", "history"]) show($(`tab-${t}`), t === name);
+  for (const t of ["stock", "missing", "shopping", "history"]) show($(`tab-${t}`), t === name);
+  if (name === "shopping") loadShopping().catch((err) => showError($("error"), err));
   if (name === "history") renderHistory().catch((err) => showError($("error"), err));
 }
 
@@ -107,8 +74,49 @@ function render() {
       ? "Dazu gibt es keinen Artikel."
       : "Noch nichts im Vorrat. Tippe auf „Einräumen“ und scanne das erste Produkt."));
   }
-  $("missing").replaceChildren(...groups(missing));
-  if (!missing.length) $("missing").append(el("p", { class: "empty" }, "Gerade fehlt nichts."));
+  renderMissing(missing);
+}
+
+function renderMissing(missing) {
+  const box = $("missing");
+  if (!missing.length) {
+    box.replaceChildren(el("p", { class: "empty" }, "Gerade fehlt nichts."));
+    return;
+  }
+  if (!state.shopping.connected) {
+    box.replaceChildren(el("p", { class: "note" }, "Unter „Einkauf“ kannst du deine Bring-Liste verbinden. ",
+      "Dann landet, was fehlt, automatisch dort."), ...groups(missing));
+    return;
+  }
+  const part = (title, list, ...extra) => (list.length
+    ? [el("section", { class: "card" }, el("h2", {}, title), el("ul", { class: "rows" }, ...list), ...extra)] : []);
+  const open = missing.filter((a) => a.list === "none");
+  const chosen = open.filter((a) => !skipped.has(a.id));
+  const rows = open.map((a) => el("li", {}, el("label", { class: "name check" },
+    el("input", {
+      type: "checkbox", checked: !skipped.has(a.id),
+      onchange: (e) => { if (e.target.checked) skipped.delete(a.id); else skipped.add(a.id); render(); },
+    }), a.name)));
+  const send = el("button", {
+    type: "button", class: "btn-primary", disabled: !chosen.length, onclick: () => putOnList(chosen.map((a) => a.id)),
+  }, `${chosen.length} auf die Bring-Liste setzen`);
+  const again = (a) => el("button", { type: "button", class: "link", onclick: () => putOnList([a.id]) }, "Doch auf Bring");
+  box.replaceChildren(
+    ...part("Noch nicht auf Bring", rows, send),
+    ...part("Auf Bring", missing.filter((a) => a.list === "bring" || a.list === "pending").map((a) => el("li", {},
+      el("div", { class: "name" }, a.name, a.list === "pending" ? el("small", {}, "wird noch eingetragen") : null)))),
+    ...part("Unterwegs von Picnic", missing.filter((a) => a.list === "ordered").map((a) => el("li", {},
+      el("div", { class: "name" }, a.name), again(a)))));
+  if (state.shopping.error) box.prepend(el("p", { class: "error" }, `Bring: ${state.shopping.error}`));
+}
+
+async function putOnList(articles) {
+  try {
+    state = await api("shopping/request", { articles });
+    render();
+  } catch (err) {
+    showError($("error"), err);
+  }
 }
 
 async function renderHistory() {
@@ -141,11 +149,12 @@ function toast(text, bookings = []) {
   toastTimer = setTimeout(() => show($("toast"), false), 6000);
 }
 
-function bookedText({ article, delta }, mode) {
+function bookedText({ article, delta, listed }, mode) {
   if (mode === "use") {
-    if (!delta) return `${article.name}: war schon leer`;
-    if (isLoose(article) || article.quantity === 0) return `${article.name}: jetzt leer`;
-    return `${article.name}: noch ${article.quantity}`;
+    const list = listed ? ", kommt auf Bring" : "";
+    if (!delta) return `${article.name}: war schon leer${list}`;
+    if (isLoose(article) || article.quantity === 0) return `${article.name}: jetzt leer${list}`;
+    return `${article.name}: noch ${article.quantity}${list}`;
   }
   if (isLoose(article)) return delta ? `${article.name}: da` : `${article.name}: war schon da`;
   return `${article.name}: +${delta}, jetzt ${article.quantity}`;
@@ -249,6 +258,8 @@ async function openSheet(id) {
   $("f-min").placeholder = `Standard: ${state.min_stock}`;
   $("f-min-hint").textContent = "Sind weniger Packungen da, fehlt der Artikel. Leer lassen für den Standardwert.";
   $("f-restock").value = a.restock;
+  $("f-search").value = a.picnic_search;
+  $("f-by").value = a.picnic_by;
   $("sheet-delete").textContent = "Artikel löschen";
   delete $("sheet-delete").dataset.sure;
   showError($("sheet-error"));
@@ -279,6 +290,7 @@ async function saveSheet(event) {
     await api(`articles/${a.id}`, {
       name: $("f-name").value, category: $("f-category").value, counting: $("f-counting").value,
       restock: $("f-restock").value, min_stock: $("f-min").value === "" ? null : Number($("f-min").value),
+      picnic_search: $("f-search").value, picnic_by: $("f-by").value,
     });
     const quantity = Number($("f-quantity").value);
     if ($("f-counting").value === "pack" && quantity !== a.quantity) {
@@ -584,5 +596,6 @@ document.addEventListener("visibilitychange", () => {
   else if (scan.stream && !scan.pending) closeScanner();
 });
 
+initShopping(refresh);
 setTab("stock");
 refresh();

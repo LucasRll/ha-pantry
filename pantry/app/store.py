@@ -1,5 +1,6 @@
-"""Inventory in SQLite: articles, spellings, products (barcodes) and bookings."""
+"""Inventory in SQLite: articles, spellings, products (barcodes), bookings and shopping state."""
 
+import json
 import logging
 import sqlite3
 import threading
@@ -15,6 +16,8 @@ PACK = "pack"  # counted in packages
 LOOSE = "loose"  # only "there" or "gone", e.g. fruit
 COUNTINGS = (PACK, LOOSE)
 RESTOCK = ("always", "ask", "never")
+PICNIC_BY = ("barcode", "search")
+SYNC_HISTORY = 30
 MAX_QUANTITY = 999
 
 SCHEMA = """
@@ -53,6 +56,26 @@ CREATE TABLE IF NOT EXISTS bookings (
 CREATE INDEX IF NOT EXISTS bookings_article ON bookings(article_id);
 """
 
+# Applied once and in this order; PRAGMA user_version holds the number of the last one
+MIGRATIONS = [SCHEMA, """
+ALTER TABLE articles ADD COLUMN picnic_search TEXT NOT NULL DEFAULT '';
+ALTER TABLE articles ADD COLUMN picnic_by TEXT NOT NULL DEFAULT 'barcode';  -- barcode | search
+CREATE TABLE shopping (
+  article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
+  pending TEXT NOT NULL DEFAULT '',        -- change still to be made in Bring: add | complete | remove
+  seq INTEGER NOT NULL DEFAULT 0,          -- changes with every new pending change
+  auto INTEGER NOT NULL DEFAULT 0,         -- 1 = this app put the article on the list
+  ordered INTEGER NOT NULL DEFAULT 0       -- packages in the Picnic cart or on their way
+);
+CREATE TABLE terms (                       -- Picnic search terms for list items that are not articles
+  key TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  search TEXT NOT NULL
+);
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE syncs (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+"""]
+
 
 class StoreError(Exception):
     """Error with a message that can be shown in the app."""
@@ -78,11 +101,16 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 1:
+        if version > len(MIGRATIONS):
             raise RuntimeError(f"Database version {version} is newer than this app")
-        with self.db:
-            self.db.executescript(SCHEMA)
-            self.db.execute("PRAGMA user_version = 1")
+        for number, script in enumerate(MIGRATIONS[version:], version + 1):
+            # One transaction per step: an interrupted update leaves the previous version intact
+            try:
+                self.db.executescript(f"BEGIN; {script}; PRAGMA user_version = {number}; COMMIT;")
+            except sqlite3.Error:
+                if self.db.in_transaction:
+                    self.db.rollback()
+                raise
 
     def close(self) -> None:
         self.db.close()
@@ -101,7 +129,8 @@ class Store:
         return {
             "id": row["id"], "name": row["name"], "category": row["category"], "counting": row["counting"],
             "quantity": row["quantity"], "min_stock": row["min_stock"], "restock": row["restock"],
-            "tracked": tracked,
+            "minimum": minimum, "tracked": tracked,
+            "picnic_search": row["picnic_search"], "picnic_by": row["picnic_by"],
             # An article that was only added by mistake and undone again is not missing
             "missing": tracked and row["restock"] != "never" and row["quantity"] < minimum,
         }
@@ -197,6 +226,12 @@ class Store:
                 if changes["restock"] not in RESTOCK:
                     raise StoreError("Diese Nachkauf-Regel gibt es nicht.")
                 values["restock"] = changes["restock"]
+            if "picnic_search" in changes:
+                values["picnic_search"] = _term(changes["picnic_search"])
+            if "picnic_by" in changes:
+                if changes["picnic_by"] not in PICNIC_BY:
+                    raise StoreError("Diese Picnic-Auswahl gibt es nicht.")
+                values["picnic_by"] = changes["picnic_by"]
             if "min_stock" in changes:
                 minimum = changes["min_stock"]
                 if minimum is not None and (type(minimum) is not int or not 0 <= minimum <= 99):
@@ -223,7 +258,8 @@ class Store:
             for table in ("products", "aliases", "bookings"):
                 self.db.execute(f"UPDATE {table} SET article_id = ? WHERE article_id = ?",  # noqa: S608
                                 (into, article_id))
-            self.db.execute("UPDATE articles SET quantity = ? WHERE id = ?", (min(quantity, MAX_QUANTITY), into))
+            self.db.execute("UPDATE articles SET quantity = ?, picnic_search = ? WHERE id = ?",
+                            (min(quantity, MAX_QUANTITY), target["picnic_search"] or source["picnic_search"], into))
             self.db.execute("DELETE FROM articles WHERE id = ?", (article_id,))
             self._alias(source["key"], into)
             return self.article(into)
@@ -298,4 +334,101 @@ class Store:
             quantity = max(0, min(limit, row["quantity"] - booking["delta"]))
             self.db.execute("UPDATE articles SET quantity = ? WHERE id = ?", (quantity, row["id"]))
             self.db.execute("UPDATE bookings SET undone = 1 WHERE id = ?", (booking_id,))
-            return self.article(row["id"])
+            return {"article": self.article(row["id"])}
+
+    # ---------- Shopping ----------
+    def find(self, name: str) -> int | None:
+        """Article for a list item that may be spelled differently, e.g. "Möhren" for "Karotten"."""
+        with self.lock:
+            hit = names.exact(name, self.own_names())
+            if hit is None:
+                return None
+            # The catalog name may have been renamed by the user and is a spelling now
+            row = self.db.execute("SELECT id FROM articles WHERE key = :k UNION ALL"
+                                  " SELECT article_id FROM aliases WHERE key = :k",
+                                  {"k": names.key(hit.name)}).fetchone()
+            return row["id"] if row else None
+
+    def last_product(self, article_id: int) -> dict | None:
+        """The product with a barcode that was put away most recently."""
+        with self.lock:
+            row = self.db.execute(
+                "SELECT p.barcode, p.name, p.brand FROM bookings b JOIN products p"
+                " ON p.barcode = b.barcode AND p.article_id = b.article_id"
+                " WHERE b.article_id = ? AND b.reason = 'add' AND b.undone = 0 ORDER BY b.id DESC LIMIT 1",
+                (article_id,)).fetchone()
+            return dict(row) if row else None
+
+    def shopping(self) -> dict[int, dict]:
+        with self.lock:
+            return {r["article_id"]: dict(r) for r in self.db.execute("SELECT * FROM shopping")}
+
+    def set_pending(self, article_id: int, change: str) -> None:
+        with self.lock, self.db:
+            self.db.execute(
+                "INSERT INTO shopping (article_id, pending, seq) VALUES (?, ?, 1)"
+                " ON CONFLICT(article_id) DO UPDATE SET pending = excluded.pending, seq = seq + 1",
+                (article_id, change))
+
+    def finish_pending(self, article_id: int, seq: int, auto: bool | None) -> None:
+        """Marks a change as done unless a newer one has arrived in the meantime. auto=None keeps the flag."""
+        with self.lock, self.db:
+            if auto is not None:
+                self.db.execute("UPDATE shopping SET auto = ? WHERE article_id = ?", (int(auto), article_id))
+            self.db.execute("UPDATE shopping SET pending = '' WHERE article_id = ? AND seq = ?", (article_id, seq))
+
+    def set_ordered(self, article_id: int, amount: int) -> None:
+        with self.lock, self.db:
+            self.db.execute(
+                "INSERT INTO shopping (article_id, ordered) VALUES (?, ?)"
+                " ON CONFLICT(article_id) DO UPDATE SET ordered = excluded.ordered", (article_id, max(0, amount)))
+
+    def term(self, name: str) -> str:
+        with self.lock:
+            row = self.db.execute("SELECT search FROM terms WHERE key = ?", (names.key(name),)).fetchone()
+            return row["search"] if row else ""
+
+    def set_term(self, name: str, search: object, by: str | None = None) -> None:
+        """Stores a Picnic search term with the article, or on its own for other list items. Empty removes it."""
+        name = " ".join(name.split())[:80]
+        if not names.key(name):
+            raise StoreError("Bitte einen Artikel angeben.")
+        article_id = self.find(name)
+        if article_id is not None:
+            self.update(article_id, {"picnic_search": search, **({"picnic_by": by} if by else {})})
+            return
+        with self.lock, self.db:
+            if _term(search):
+                self.db.execute("INSERT OR REPLACE INTO terms (key, name, search) VALUES (?, ?, ?)",
+                                (names.key(name), name, _term(search)))
+            else:
+                self.db.execute("DELETE FROM terms WHERE key = ?", (names.key(name),))
+
+    def terms(self) -> list[dict]:
+        with self.lock:
+            rows = [dict(r) for r in self.db.execute(
+                "SELECT name, search FROM terms UNION ALL"
+                " SELECT name, picnic_search AS search FROM articles WHERE picnic_search != ''")]
+        return sorted(rows, key=lambda r: names.key(r["name"]))
+
+    def setting(self, key: str) -> str:
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+            return row["value"] if row else ""
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
+
+    def add_sync(self, data: dict) -> None:
+        with self.lock, self.db:
+            self.db.execute("INSERT INTO syncs (data) VALUES (?)", (json.dumps(data, ensure_ascii=False),))
+            self.db.execute("DELETE FROM syncs WHERE id <= (SELECT max(id) FROM syncs) - ?", (SYNC_HISTORY,))
+
+    def syncs(self) -> list[dict]:
+        with self.lock:
+            return [json.loads(r["data"]) for r in self.db.execute("SELECT data FROM syncs ORDER BY id DESC")]
+
+
+def _term(value: object) -> str:
+    return " ".join(str(value or "").split())[:120]

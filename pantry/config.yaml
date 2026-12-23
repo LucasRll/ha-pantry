@@ -1,13 +1,16 @@
 name: Vorrat
-version: "0.1.0"
+version: "0.2.0"
 slug: pantry
-description: Lebensmittel und Haushaltsartikel per Barcode ein- und austragen
+description: Vorrat per Barcode verwalten, Fehlendes auf Bring setzen und an Picnic senden
 url: https://github.com/LucasRll/ha-pantry
 arch:
   - amd64
   - aarch64
 # Stops the app during a backup so that the database is always copied in a consistent state
 backup: cold
+# todo.get_items with a response is available through the REST API since 2024.8
+homeassistant: "2024.8.0"
+homeassistant_api: true
 ingress: true
 panel_icon: mdi:fridge
 panel_title: Vorrat
@@ -15,7 +18,12 @@ panel_admin: false
 options:
   min_stock: 1
   claude_model: claude-haiku-5-5
+  max_quantity: 10
+  notification: false
 schema:
   min_stock: int(0,99)
   claude_api_key: password?
   claude_model: str
+  max_quantity: int(1,50)
+  notification: bool
+  notify_service: match(^notify\..+$)?
