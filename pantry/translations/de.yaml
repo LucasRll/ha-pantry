@@ -1,0 +1,10 @@
+configuration:
+  min_stock:
+    name: Mindestbestand (Standard)
+    description: Sind weniger Packungen da, gilt ein Artikel als fehlend. 1 heißt, erst wenn nichts mehr da ist. Je Artikel in der App änderbar.
+  claude_api_key:
+    name: Claude API-Schlüssel (optional)
+    description: Wird nur gefragt, wenn die lokalen Regeln bei einem neuen Barcode keinen sicheren Namen finden. Leer lassen, um alles lokal zu halten.
+  claude_model:
+    name: Claude-Modell
+    description: Modell für die Namensvorschläge.

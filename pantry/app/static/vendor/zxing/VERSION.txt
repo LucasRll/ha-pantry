@@ -1,0 +1,3 @@
+zxing-wasm 3.1.9 (MIT) – https://github.com/Sec-ant/zxing-wasm
+Unverändert aus dem npm-Paket übernommen (dist/es/reader, dist/es/share.js, dist/reader/zxing_reader.wasm).
+SHA-256 zxing_reader.wasm: 98354cd653ca45dd875673c34ab4b0e995672f3eda758d6ab79a1ed8b77811f1

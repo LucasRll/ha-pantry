@@ -1,0 +1,10 @@
+configuration:
+  min_stock:
+    name: Minimum stock (default)
+    description: An article counts as missing when fewer packages are left. 1 means only when nothing is left. Can be changed per article in the app.
+  claude_api_key:
+    name: Claude API key (optional)
+    description: Only used when the local rules find no reliable name for a new barcode. Leave empty to keep everything local.
+  claude_model:
+    name: Claude model
+    description: Model used for the name suggestions.

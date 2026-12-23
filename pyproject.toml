@@ -1,0 +1,21 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+src = ["pantry/app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "S", "SIM", "RUF", "BLE", "N", "C4", "PIE", "RET", "I"]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # German texts use typographic dashes and quotes
+  "S104",                        # binding to 0.0.0.0 is required for Home Assistant Ingress
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S310"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["pantry/app"]
+
+[tool.mypy]
+check_untyped_defs = true

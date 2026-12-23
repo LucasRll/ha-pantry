@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (lint, types, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: mypy pantry/app
+      - run: pytest
+
+  javascript:
+    name: JavaScript (ESLint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: npx --yes eslint@9 pantry/app/static
+
+  app-config:
+    name: Home Assistant app config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: frenck/action-addon-linter@v2.21.3
+        with:
+          path: ./pantry
+
+  docker:
+    name: Docker image (build and run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t pantry:ci pantry
+      - name: Run container and check that it answers
+        run: |
+          # Outside Home Assistant there is no Ingress gateway, so allow the test client explicitly
+          docker run -d --name pantry -p 8099:8099 -e ALLOW_ALL_CLIENTS=1 pantry:ci
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8099/api/state && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8099/ | grep -q "<title>Vorrat</title>"
+          docker logs pantry
+          docker rm -f pantry

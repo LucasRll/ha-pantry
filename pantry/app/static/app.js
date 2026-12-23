@@ -1,0 +1,588 @@
+import { liveCameraAllowed, loadDecoder, readPhoto, readVideo } from "./scanner.js";
+
+const $ = (id) => document.getElementById(id);
+const show = (node, on = true) => node.classList.toggle("hidden", !on);
+
+/** Builds an element. Text is always set as text, never as HTML. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name === "class") node.className = value;
+    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (name in node && name !== "role") node[name] = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children.filter((c) => c !== null));
+  return node;
+}
+
+async function api(path, body, method = body ? "POST" : "GET") {
+  let res;
+  try {
+    res = await fetch(`api/${path}`, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error("Keine Verbindung zur App.");
+  }
+  let data = {};
+  try { data = await res.json(); } catch { /* handled below */ }
+  if (!res.ok) throw Object.assign(new Error(data.error || `Fehler ${res.status}`), { data });
+  return data;
+}
+
+function showError(node, err) {
+  node.textContent = err ? err.message : "";
+  show(node, Boolean(err));
+}
+
+// ---------- State and lists ----------
+let state = { articles: [], categories: [], min_stock: 1 };
+let tab = "stock";
+
+const isLoose = (a) => a.counting === "loose";
+const stockText = (a) => (isLoose(a) ? (a.quantity ? "da" : "leer") : String(a.quantity));
+
+async function refresh() {
+  try {
+    state = await api("state");
+    showError($("error"));
+    render();
+    if (tab === "history") await renderHistory();
+  } catch (err) {
+    showError($("error"), err);
+  }
+}
+
+function setTab(name) {
+  tab = name;
+  for (const b of $("tabs").children) {
+    b.classList.toggle("active", b.dataset.tab === name);
+    b.setAttribute("aria-pressed", String(b.dataset.tab === name));
+  }
+  for (const t of ["stock", "missing", "history"]) show($(`tab-${t}`), t === name);
+  if (name === "history") renderHistory().catch((err) => showError($("error"), err));
+}
+
+function articleRow(a) {
+  const minus = el("button", {
+    type: "button", class: "round", disabled: a.quantity === 0,
+    "aria-label": `${a.name}: aufgebraucht`, onclick: () => book(a, "use"),
+  }, "−");
+  const plus = el("button", {
+    type: "button", class: "round", disabled: isLoose(a) && a.quantity > 0,
+    "aria-label": `${a.name}: hinzufügen`, onclick: () => book(a, "add"),
+  }, "+");
+  return el("li", { class: a.quantity ? "" : "gone" },
+    el("button", { type: "button", class: "name", onclick: () => openSheet(a.id) }, a.name,
+      a.missing && a.restock === "ask" ? el("small", {}, "nachfragen") : null),
+    minus, el("span", { class: "qty" }, stockText(a)), plus);
+}
+
+function groups(articles) {
+  return state.categories.flatMap((category) => {
+    const rows = articles.filter((a) => a.category === category);
+    return rows.length
+      ? [el("section", { class: "card" }, el("h2", {}, category), el("ul", { class: "rows" }, ...rows.map(articleRow)))]
+      : [];
+  });
+}
+
+function render() {
+  const inStock = state.articles.filter((a) => a.quantity > 0);
+  const missing = state.articles.filter((a) => a.missing);
+  $("summary").textContent = `${inStock.length} Artikel da, ${missing.length} ${missing.length === 1 ? "fehlt" : "fehlen"}`;
+  $("missing-count").textContent = missing.length ? `(${missing.length})` : "";
+
+  const words = $("filter").value.trim().toLocaleLowerCase("de").split(/\s+/);
+  // A search also finds articles that are used up, so they can be put back with one tap
+  const hits = $("filter").value.trim()
+    ? state.articles.filter((a) => words.every((w) => a.name.toLocaleLowerCase("de").includes(w)))
+    : inStock;
+  $("stock").replaceChildren(...groups(hits));
+  if (!hits.length) {
+    $("stock").append(el("p", { class: "empty" }, words[0]
+      ? "Dazu gibt es keinen Artikel."
+      : "Noch nichts im Vorrat. Tippe auf „Einräumen“ und scanne das erste Produkt."));
+  }
+  $("missing").replaceChildren(...groups(missing));
+  if (!missing.length) $("missing").append(el("p", { class: "empty" }, "Gerade fehlt nichts."));
+}
+
+async function renderHistory() {
+  const { history } = await api("history");
+  const time = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const label = (b) => {
+    if (b.reason === "use") return "aufgebraucht";
+    if (b.reason === "set") return `Anzahl korrigiert (${b.delta > 0 ? "+" : ""}${b.delta})`;
+    return b.counting === "loose" ? "eingeräumt" : `eingeräumt (+${b.delta})`;
+  };
+  $("history").replaceChildren(...history.map((b) => el("li", { class: b.undone ? "undone" : "" },
+    el("div", { class: "name" }, b.name,
+      el("small", {}, [label(b), time.format(b.ts * 1000), b.user].filter(Boolean).join(" · "))),
+    b.undone ? el("small", {}, "zurückgenommen")
+      : el("button", { type: "button", class: "link", onclick: () => undo(b.id) }, "Rückgängig"))));
+  if (!history.length) $("history").append(el("li", {}, "Noch keine Buchungen."));
+}
+
+// ---------- Bookings ----------
+let toastTimer = null;
+function toast(text, bookings = []) {
+  clearTimeout(toastTimer);
+  $("toast-text").textContent = text;
+  show($("toast-undo"), bookings.length > 0);
+  $("toast-undo").onclick = async () => {
+    show($("toast"), false);
+    for (const id of [...bookings].reverse()) await undo(id);
+  };
+  show($("toast"));
+  toastTimer = setTimeout(() => show($("toast"), false), 6000);
+}
+
+function bookedText({ article, delta }, mode) {
+  if (mode === "use") {
+    if (!delta) return `${article.name}: war schon leer`;
+    if (isLoose(article) || article.quantity === 0) return `${article.name}: jetzt leer`;
+    return `${article.name}: noch ${article.quantity}`;
+  }
+  if (isLoose(article)) return delta ? `${article.name}: da` : `${article.name}: war schon da`;
+  return `${article.name}: +${delta}, jetzt ${article.quantity}`;
+}
+
+async function book(article, reason) {
+  try {
+    const result = await api(`articles/${article.id}/book`, { reason });
+    toast(bookedText(result, reason), [result.booking]);
+  } catch (err) {
+    toast(err.message);
+  }
+  await refresh();
+}
+
+async function undo(id) {
+  try {
+    await api(`bookings/${id}/undo`, {});
+  } catch (err) {
+    toast(err.message);
+  }
+  await refresh();
+}
+
+async function addText(text) {
+  const { results } = await api("add", { text });
+  toast(results.length === 1 ? bookedText(results[0], "add") : `${results.length} Artikel eingeräumt`,
+    results.map((r) => r.booking));
+  await refresh();
+}
+
+// ---------- Suggestions while typing ----------
+let acItems = [];
+let acIndex = -1;
+let acRequest = 0;
+
+function closeSuggestions() {
+  acRequest += 1;
+  acItems = [];
+  acIndex = -1;
+  show($("ac-list"), false);
+  $("add-input").setAttribute("aria-expanded", "false");
+  $("add-input").removeAttribute("aria-activedescendant");
+}
+
+function pick(name) {
+  const input = $("add-input");
+  const cut = input.value.lastIndexOf(",") + 1;
+  const count = input.value.slice(cut).match(/^\s*\d{1,2}\s*[x×]\s*/i)?.[0] || (cut ? " " : "");
+  input.value = input.value.slice(0, cut) + count + name;
+  closeSuggestions();
+  input.focus();
+}
+
+function markSuggestion(index) {
+  acIndex = index;
+  [...$("ac-list").children].forEach((li, i) => {
+    li.classList.toggle("active", i === index);
+    li.setAttribute("aria-selected", String(i === index));
+  });
+  $("add-input").setAttribute("aria-activedescendant", index >= 0 ? `ac-${index}` : "");
+}
+
+async function updateSuggestions() {
+  const query = $("add-input").value.split(",").pop().replace(/^\s*\d{1,2}\s*[x×]\s*/i, "").trim();
+  if (query.length < 2) { closeSuggestions(); return; }
+  const request = ++acRequest;
+  let found = [];
+  try { found = (await api(`suggest?q=${encodeURIComponent(query)}`)).names; } catch { /* typing still works */ }
+  if (request !== acRequest) return;
+  if (!found.length) { closeSuggestions(); return; }
+  acItems = found;
+  $("ac-list").replaceChildren(...found.map((name, i) => el("li", {
+    id: `ac-${i}`, role: "option",
+    onpointerdown: (e) => { e.preventDefault(); pick(name); },
+  }, name)));
+  markSuggestion(-1);
+  show($("ac-list"));
+  $("add-input").setAttribute("aria-expanded", "true");
+}
+
+// ---------- Article details ----------
+let sheetArticle = null;
+let mergeInto = null;
+
+async function openSheet(id) {
+  try {
+    sheetArticle = await api(`articles/${id}`);
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  const a = sheetArticle;
+  mergeInto = null;
+  $("f-name").value = a.name;
+  $("f-category").replaceChildren(...state.categories.map((c) => el("option", { value: c }, c)));
+  $("f-category").value = a.category;
+  $("f-counting").value = a.counting;
+  $("f-quantity").value = a.quantity;
+  $("f-min").value = a.min_stock ?? "";
+  $("f-min").placeholder = `Standard: ${state.min_stock}`;
+  $("f-min-hint").textContent = "Sind weniger Packungen da, fehlt der Artikel. Leer lassen für den Standardwert.";
+  $("f-restock").value = a.restock;
+  $("sheet-delete").textContent = "Artikel löschen";
+  delete $("sheet-delete").dataset.sure;
+  showError($("sheet-error"));
+  show($("sheet-merge"), false);
+  $("sheet-products").replaceChildren(...(a.products.length ? [
+    el("h3", {}, "Gemerkte Barcodes"),
+    el("ul", { class: "rows" }, ...a.products.map((p) => el("li", {},
+      el("div", { class: "name" }, p.name || "Ohne Produktname",
+        el("small", {}, [p.brand, p.size, p.barcode].filter(Boolean).join(" · "))),
+      el("button", { type: "button", class: "link", onclick: () => forgetProduct(p.barcode) }, "Vergessen")))),
+  ] : []));
+  countingChanged();
+  if (!$("sheet").open) $("sheet").showModal();
+}
+
+function countingChanged() {
+  const loose = $("f-counting").value === "loose";
+  show($("f-quantity-row"), !loose);
+  show($("f-min-row"), !loose);
+  show($("f-min-hint"), !loose);
+  $("f-quantity").disabled = loose;
+}
+
+async function saveSheet(event) {
+  event.preventDefault();
+  const a = sheetArticle;
+  try {
+    await api(`articles/${a.id}`, {
+      name: $("f-name").value, category: $("f-category").value, counting: $("f-counting").value,
+      restock: $("f-restock").value, min_stock: $("f-min").value === "" ? null : Number($("f-min").value),
+    });
+    const quantity = Number($("f-quantity").value);
+    if ($("f-counting").value === "pack" && quantity !== a.quantity) {
+      await api(`articles/${a.id}/book`, { reason: "set", amount: quantity });
+    }
+    $("sheet").close();
+    await refresh();
+  } catch (err) {
+    showError($("sheet-error"), err);
+    mergeInto = err.data?.merge_into ?? null;
+    show($("sheet-merge"), mergeInto !== null);
+  }
+}
+
+async function sheetAction(action) {
+  try {
+    await action();
+    $("sheet").close();
+  } catch (err) {
+    showError($("sheet-error"), err);
+  }
+  await refresh();
+}
+
+function deleteArticle() {
+  const button = $("sheet-delete");
+  if (!button.dataset.sure) {
+    button.dataset.sure = "1";
+    button.textContent = "Wirklich löschen? Barcodes und Verlauf gehen verloren.";
+    return;
+  }
+  sheetAction(() => api(`articles/${sheetArticle.id}`, undefined, "DELETE"));
+}
+
+async function forgetProduct(barcode) {
+  try {
+    await api(`products/${barcode}`, undefined, "DELETE");
+    await openSheet(sheetArticle.id);
+  } catch (err) {
+    showError($("sheet-error"), err);
+  }
+}
+
+// ---------- Scanner ----------
+const scan = { session: 0, mode: "add", stream: null, busy: false, live: false, last: "", lastSeen: 0, pending: null };
+
+function setStatus(text, booking = null) {
+  $("scan-status").textContent = text;
+  show($("scan-undo"), booking !== null);
+  $("scan-undo").onclick = async () => {
+    show($("scan-undo"), false);
+    await undo(booking);
+    $("scan-status").textContent = "Zurückgenommen.";
+  };
+}
+
+function photoMode(hint) {
+  scan.live = false;
+  show($("scan-video"), false);
+  show($("scan-frame"), false);
+  $("scan-photo-hint").textContent = hint;
+  show($("scan-photo"));
+}
+
+async function openScanner(mode) {
+  const session = ++scan.session;
+  Object.assign(scan, { mode, busy: false, last: "", pending: null });
+  $("scan-mode").textContent = mode === "add" ? "Einräumen" : "Aufgebraucht";
+  $("scanner").classList.toggle("use", mode === "use");
+  show($("confirm"), false);
+  show($("scan-photo"), false);
+  show($("scanner"));
+  $("app").inert = true;
+  setStatus("Scanner wird gestartet …");
+  try {
+    await loadDecoder();
+  } catch {
+    if (session === scan.session) setStatus("Die Barcode-Erkennung konnte nicht geladen werden.");
+    return;
+  }
+  if (session !== scan.session) return;
+  setStatus("");
+  if (!liveCameraAllowed()) {
+    photoMode("Ohne https gibt es kein Live-Bild. Fotografiere den Barcode stattdessen, möglichst nah und scharf.");
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
+  } catch {
+    if (session === scan.session) photoMode("Das Live-Bild ist nicht verfügbar. Fotografiere den Barcode stattdessen.");
+    return;
+  }
+  if (session !== scan.session) {
+    stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  scan.stream = stream;
+  scan.live = true;
+  const video = $("scan-video");
+  video.srcObject = stream;
+  show(video);
+  show($("scan-frame"));
+  try { await video.play(); } catch { /* starts as soon as pictures arrive */ }
+  setStatus("Barcode in den Rahmen halten");
+  tick(session);
+}
+
+async function tick(session) {
+  if (session !== scan.session) return;
+  if (!scan.busy) {
+    let code = null;
+    try { code = await readVideo($("scan-video")); } catch { /* unreadable frame */ }
+    if (session !== scan.session) return;
+    if (code) {
+      // The same product counts again only after it has left the picture for a moment
+      const again = code === scan.last && Date.now() - scan.lastSeen < 1500;
+      scan.last = code;
+      scan.lastSeen = Date.now();
+      if (!again) await handleCode(code);
+    }
+  }
+  setTimeout(() => tick(session), 120);
+}
+
+async function handleCode(barcode) {
+  const session = scan.session;
+  scan.busy = true;
+  if (navigator.vibrate) navigator.vibrate(60);
+  setStatus("Produkt wird gesucht …");
+  try {
+    const result = await api("scan", { barcode, mode: scan.mode });
+    if (result.status === "booked") refresh();
+    if (session !== scan.session) return;
+    if (result.status === "booked") {
+      setStatus(bookedText(result, scan.mode), result.booking);
+    } else {
+      askName(result);
+      return; // stays busy until the name is confirmed or skipped
+    }
+  } catch (err) {
+    if (session === scan.session) setStatus(err.message);
+  }
+  scan.lastSeen = Date.now();
+  scan.busy = false;
+}
+
+const VEGAN_WARNING = {
+  "non-vegan": "Laut Open Food Facts nicht vegan.",
+  maybe: "Laut Open Food Facts möglicherweise nicht vegan.",
+};
+
+function askName(result) {
+  scan.pending = result;
+  const p = result.product;
+  setStatus(result.sure ? "Neues Produkt. Passt der Name?" : "Neues Produkt. Bitte den Namen prüfen.");
+  $("confirm-product").textContent = p
+    ? [p.name, p.brand, p.size].filter(Boolean).join(" · ")
+    : `${result.note} Bitte den Namen eintippen, der Barcode ${result.barcode} wird gemerkt.`;
+  $("confirm-vegan").textContent = VEGAN_WARNING[p?.vegan] || "";
+  show($("confirm-vegan"), Boolean(VEGAN_WARNING[p?.vegan]));
+  $("confirm-name").value = result.suggestion;
+  $("confirm-alt").replaceChildren(...result.alternatives.map((name) => el("button", {
+    type: "button", onclick: () => { $("confirm-name").value = name; },
+  }, name)));
+  showError($("confirm-error"));
+  show($("scan-photo"), false);
+  show($("scan-frame"), false);
+  show($("confirm"));
+  if (!result.suggestion) $("confirm-name").focus();
+}
+
+function endConfirm() {
+  scan.pending = null;
+  show($("confirm"), false);
+  show($("scan-frame"), scan.live);
+  show($("scan-photo"), !scan.live);
+  scan.lastSeen = Date.now();
+  scan.busy = false;
+}
+
+async function confirmName(event) {
+  event.preventDefault();
+  if (!scan.pending) return;
+  const { barcode, product } = scan.pending;
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  try {
+    const result = await api("confirm", { barcode, product, mode: scan.mode, name: $("confirm-name").value });
+    setStatus(bookedText(result, scan.mode), result.booking);
+    endConfirm();
+    refresh();
+  } catch (err) {
+    showError($("confirm-error"), err);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function photoTaken() {
+  const file = $("scan-file").files[0];
+  $("scan-file").value = "";
+  if (!file || scan.busy) return;
+  const session = scan.session;
+  scan.busy = true;
+  setStatus("Barcode wird gelesen …");
+  let code = null;
+  try { code = await readPhoto(file); } catch { /* same message as an unreadable barcode */ }
+  if (session !== scan.session) return;
+  if (code) {
+    await handleCode(code);
+  } else {
+    scan.busy = false;
+    setStatus("Kein Barcode erkannt. Bitte näher herangehen und nochmal fotografieren.");
+  }
+}
+
+function closeScanner() {
+  scan.session += 1;
+  if (scan.stream) scan.stream.getTracks().forEach((t) => t.stop());
+  scan.stream = null;
+  $("scan-video").srcObject = null;
+  $("app").inert = false;
+  show($("scan-video"), false);
+  show($("scan-frame"), false);
+  show($("scanner"), false);
+  refresh();
+}
+
+// ---------- Events ----------
+$("scan-add").addEventListener("click", () => openScanner("add"));
+$("scan-use").addEventListener("click", () => openScanner("use"));
+$("scan-close").addEventListener("click", closeScanner);
+$("scan-photo-btn").addEventListener("click", () => $("scan-file").click());
+$("scan-file").addEventListener("change", photoTaken);
+$("confirm").addEventListener("submit", confirmName);
+$("confirm-skip").addEventListener("click", () => { endConfirm(); setStatus("Übersprungen."); });
+
+$("tabs").addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (button) setTab(button.dataset.tab);
+});
+$("filter").addEventListener("input", render);
+
+$("add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("add-input");
+  if (acIndex >= 0) { pick(acItems[acIndex]); return; }
+  if (!input.value.trim()) return;
+  closeSuggestions();
+  try {
+    await addText(input.value);
+    input.value = "";
+  } catch (err) {
+    toast(err.message);
+  }
+});
+$("add-input").addEventListener("input", updateSuggestions);
+$("add-input").addEventListener("blur", closeSuggestions);
+$("add-input").addEventListener("keydown", (e) => {
+  if (!acItems.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const step = e.key === "ArrowDown" ? 1 : -1;
+    markSuggestion((acIndex + step + acItems.length + (acIndex < 0 && step < 0 ? 1 : 0)) % acItems.length);
+  } else if (e.key === "Escape") {
+    closeSuggestions();
+  }
+});
+
+$("sheet-form").addEventListener("submit", saveSheet);
+$("f-counting").addEventListener("change", countingChanged);
+$("sheet-close").addEventListener("click", () => $("sheet").close());
+$("sheet-delete").addEventListener("click", deleteArticle);
+$("sheet-merge").addEventListener("click",
+  () => sheetAction(() => api(`articles/${sheetArticle.id}/merge`, { into: mergeInto })));
+
+$("import-open").addEventListener("click", () => {
+  showError($("import-error"));
+  $("import").showModal();
+});
+$("import-close").addEventListener("click", () => $("import").close());
+$("import-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await addText($("import-text").value);
+    $("import-text").value = "";
+    $("import").close();
+  } catch (err) {
+    showError($("import-error"), err);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("scanner").classList.contains("hidden")) closeScanner();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refresh();
+  // Do not keep the camera on in the background. Photo mode stays open: taking a photo hides the page.
+  else if (scan.stream && !scan.pending) closeScanner();
+});
+
+setTab("stock");
+refresh();

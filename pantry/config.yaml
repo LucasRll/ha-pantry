@@ -1,0 +1,21 @@
+name: Vorrat
+version: "0.1.0"
+slug: pantry
+description: Lebensmittel und Haushaltsartikel per Barcode ein- und austragen
+url: https://github.com/LucasRll/ha-pantry
+arch:
+  - amd64
+  - aarch64
+# Stops the app during a backup so that the database is always copied in a consistent state
+backup: cold
+ingress: true
+panel_icon: mdi:fridge
+panel_title: Vorrat
+panel_admin: false
+options:
+  min_stock: 1
+  claude_model: claude-haiku-5-5
+schema:
+  min_stock: int(0,99)
+  claude_api_key: password?
+  claude_model: str
