@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+Neues Modul Kochen mit den Funktionen des Kochassistenten:
+
+- Vegane Rezeptideen aus dem Vorrat, mit Wünschen für Art, Geschmack, Zeit, Portionen und Zukaufen
+- Eigene Rezepte aus Tandoor finden und Ideen dort speichern
+- Kochansicht mit Zutaten, Schritten zum Abhaken und eingeschaltetem Bildschirm (nur über https)
+- Fehlende Zutaten mit einem Tipp auf Bring setzen
+- „Fertig gekocht“ fragt, was aufgebraucht ist, und trägt es aus
+- Neu: Claude arbeitet im Hintergrund weiter, auch wenn das Handy gesperrt oder die App geschlossen ist
+
+Claude API-Schlüssel und Tandoor-Zugang trägst du im Reiter „Konfiguration“ ein.
+
 ## 0.3.0
 
 - Neue, durchgehend helle Oberfläche: große Titel, schwebende Tab-Leiste, farbige Kategorien, Schalter für „da / leer“ und Einblendungen von unten

@@ -18,6 +18,8 @@
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
     <symbol id="i-in" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M12 8.5v7M8.5 12h7"/></symbol>
     <symbol id="i-out" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8.5 12.2l2.4 2.4 4.6-5"/></symbol>
+    <symbol id="i-cooking" viewBox="0 0 24 24"><path d="M4 10h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 12h2M20 12h2M9 7c-1-1 1-2 0-3.500M13.500 7c-1-1 1-2 0-3.500"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.500A1.500 1.500 0 0 1 6.500 3H19v15H6.500A1.500 1.500 0 0 0 5 19.500zM5 19.500A1.500 1.500 0 0 0 6.500 21H19M9 10.500l2 2 4-4"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -103,6 +105,36 @@
       </div>
     </section>
 
+    <section id="tab-cooking" class="hidden">
+      <div id="cook-error" class="error hidden" role="alert"></div>
+      <form id="wishes">
+        <div class="segments" data-pref="kind" role="group" aria-label="Art">
+          <button type="button" value="any">Alles</button><button type="button" value="cook">Kochen</button>
+          <button type="button" value="bake">Backen</button><button type="button" value="cold">Kalt</button>
+        </div>
+        <div class="segments" data-pref="taste" role="group" aria-label="Geschmack">
+          <button type="button" value="any">Egal</button><button type="button" value="savory">Herzhaft</button>
+          <button type="button" value="sweet">Süß</button>
+        </div>
+        <div class="segments" data-pref="mode" role="group" aria-label="Zutaten">
+          <button type="button" value="pantry">Nur Vorrat</button><button type="button" value="buy">Zukaufen erlaubt</button>
+        </div>
+        <div class="card fields">
+          <label>Zeitaufwand
+            <select id="cook-time">
+              <option value="any">egal</option><option value="20">bis 20 Minuten</option>
+              <option value="30">bis 30 Minuten</option><option value="45">bis 45 Minuten</option>
+              <option value="60">bis 60 Minuten</option>
+            </select>
+          </label>
+          <div class="field">Portionen <span id="cook-servings"></span></div>
+        </div>
+        <button id="cook-go" class="primary" type="submit"></button>
+        <p id="cook-hint" class="footnote"></p>
+      </form>
+      <div id="ideas" aria-live="polite"></div>
+    </section>
+
     <section id="tab-history" class="hidden"><ul id="history" class="card rows"></ul></section>
   </main>
 
@@ -110,6 +142,7 @@
     <button type="button" data-tab="stock"><svg class="icon"><use href="#i-stock"/></svg>Vorrat</button>
     <button type="button" data-tab="missing"><svg class="icon"><use href="#i-missing"/></svg>Fehlt<span id="missing-count" class="badge hidden"></span></button>
     <button type="button" data-tab="shopping"><svg class="icon"><use href="#i-shopping"/></svg>Einkauf</button>
+    <button type="button" data-tab="cooking"><svg class="icon"><use href="#i-cooking"/></svg>Kochen</button>
     <button type="button" data-tab="history"><svg class="icon"><use href="#i-history"/></svg>Verlauf</button>
   </nav>
 
@@ -163,6 +196,30 @@
       </div>
       <div id="sheet-products"></div>
       <button id="sheet-delete" class="danger" type="button">Artikel löschen</button>
+    </form>
+  </dialog>
+
+  <!-- Recipe -->
+  <dialog id="recipe" class="sheet tall" aria-labelledby="recipe-title">
+    <header class="sheet-head">
+      <button id="recipe-close" type="button">Schließen</button>
+      <h2 id="recipe-title">Rezept</h2>
+      <span></span>
+    </header>
+    <div id="recipe-body"></div>
+  </dialog>
+
+  <!-- What was used up while cooking -->
+  <dialog id="used" class="sheet" aria-labelledby="used-title">
+    <form id="used-form">
+      <header class="sheet-head">
+        <button id="used-close" type="button">Abbrechen</button>
+        <h2 id="used-title">Was ist aufgebraucht?</h2>
+        <button class="strong" type="submit">Fertig</button>
+      </header>
+      <p id="used-error" class="error hidden" role="alert"></p>
+      <ul id="used-items" class="card rows"></ul>
+      <p class="footnote">Je Artikel wird eine Packung ausgetragen. Was noch reicht, lässt du einfach frei.</p>
     </form>
   </dialog>
 

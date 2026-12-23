@@ -1,7 +1,7 @@
 name: Vorrat
-version: "0.3.0"
+version: "0.4.0"
 slug: pantry
-description: Vorrat per Barcode verwalten, Fehlendes auf Bring setzen und an Picnic senden
+description: Vorrat per Barcode verwalten, mit Bring und Picnic einkaufen, vegane Rezeptideen holen
 url: https://github.com/LucasRll/ha-pantry
 arch:
   - amd64
@@ -20,6 +20,12 @@ options:
   claude_model: claude-haiku-5-5
   max_quantity: 10
   notification: false
+  recipe_model: claude-sonnet-5-6
+  suggestion_count: 4
+  max_web_searches: 3
+  recipe_web_search: false
+  pantry_basics: "Salz, Pfeffer, Pflanzenöl, Wasser, Zucker, gängige getrocknete Gewürze"
+  tandoor_keyword: KI-Vorschlag
 schema:
   min_stock: int(0,99)
   claude_api_key: password?
@@ -27,3 +33,11 @@ schema:
   max_quantity: int(1,50)
   notification: bool
   notify_service: match(^notify\..+$)?
+  recipe_model: str
+  suggestion_count: int(3,5)
+  max_web_searches: int(1,10)
+  recipe_web_search: bool
+  pantry_basics: str
+  tandoor_url: str?
+  tandoor_token: password?
+  tandoor_keyword: str?

@@ -11,7 +11,7 @@ export default [
         document: "readonly", window: "readonly", navigator: "readonly", 
         fetch: "readonly", setTimeout: "readonly", clearTimeout: "readonly", setInterval: "readonly",
         clearInterval: "readonly", encodeURIComponent: "readonly", Node: "readonly", console: "readonly",
-        URL: "readonly", Image: "readonly", Intl: "readonly",
+        URL: "readonly", Image: "readonly", localStorage: "readonly", Intl: "readonly",
       },
     },
     rules: {

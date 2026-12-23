@@ -18,6 +18,7 @@ COUNTINGS = (PACK, LOOSE)
 RESTOCK = ("always", "ask", "never")
 PICNIC_BY = ("barcode", "search")
 SYNC_HISTORY = 30
+RECIPE_DAYS = 7
 MAX_QUANTITY = 999
 
 SCHEMA = """
@@ -74,6 +75,8 @@ CREATE TABLE terms (                       -- Picnic search terms for list items
 );
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE syncs (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+""", """
+CREATE TABLE recipes (key TEXT PRIMARY KEY, created INTEGER NOT NULL, data TEXT NOT NULL);
 """]
 
 
@@ -428,6 +431,21 @@ class Store:
     def syncs(self) -> list[dict]:
         with self.lock:
             return [json.loads(r["data"]) for r in self.db.execute("SELECT data FROM syncs ORDER BY id DESC")]
+
+    # ---------- Recipes ----------
+    def recipe(self, key: str) -> dict | None:
+        """A full recipe that was written during the last days: {"created", "recipe"}"""
+        with self.lock:
+            row = self.db.execute("SELECT created, data FROM recipes WHERE key = ? AND created > ?",
+                                  (key, int(time.time()) - RECIPE_DAYS * 86400)).fetchone()
+            return {"created": row["created"], "recipe": json.loads(row["data"])} if row else None
+
+    def save_recipe(self, key: str, recipe: dict) -> None:
+        now = int(time.time())
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM recipes WHERE created <= ?", (now - RECIPE_DAYS * 86400,))
+            self.db.execute("INSERT OR REPLACE INTO recipes (key, created, data) VALUES (?, ?, ?)",
+                            (key, now, json.dumps(recipe, ensure_ascii=False)))
 
 
 def _term(value: object) -> str:

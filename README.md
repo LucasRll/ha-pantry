@@ -20,6 +20,7 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 - **Minimum stock** with a default and a value per article, and a view of everything that is missing
 - **Bring! list:** missing articles are added automatically and checked off when you put them away
 - **Picnic cart:** send the Bring! list with one tap, with selection, quantities, search terms, progress and history. The exact product bought last is used if Picnic knows its barcode
+- **Cooking:** vegan recipe ideas from what is in the pantry, researched by Claude, plus your own recipes from Tandoor 2.x. Missing ingredients go to Bring! with one tap, and used-up ones are booked after cooking
 - **History with undo**, renaming and merging articles
 - Warning when Open Food Facts marks a new product as not vegan
 
@@ -27,7 +28,7 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 
 1. Pantry (done)
 2. Shopping: Bring! list and Picnic cart, replacing [ha-picnic-bring-sync](https://github.com/LucasRll/ha-picnic-bring-sync) (done)
-3. Cooking: recipe ideas from the pantry, replacing [ha-ai-kochassistent](https://github.com/LucasRll/ha-ai-kochassistent)
+3. Cooking: recipe ideas from the pantry, replacing [ha-ai-kochassistent](https://github.com/LucasRll/ha-ai-kochassistent) (done)
 4. Photo recognition for fruit and vegetables, running locally
 5. Taking over a delivery in one step
 
@@ -44,11 +45,18 @@ Home Assistant OS or Supervised is required. For shopping, set up the [Bring!](h
 | Option | Default | Description |
 |---|---|---|
 | `min_stock` | `1` | An article is missing when fewer packages are left. Can be changed per article |
-| `claude_api_key` | – | Optional. Only asked when the local rules find no reliable name for a new barcode |
+| `claude_api_key` | – | Optional. For recipe ideas, and for article names when the local rules are unsure |
 | `claude_model` | `claude-haiku-5-5` | Model for these name suggestions |
 | `max_quantity` | `10` | Maximum quantity per item sent to Picnic |
 | `notification` | `false` | Create a Home Assistant notification after each transfer |
 | `notify_service` | – | Optional additional notify service |
+| `recipe_model` | `claude-sonnet-5-6` | Model for recipe ideas and full recipes |
+| `suggestion_count` | `4` | 3–5 dishes per request |
+| `max_web_searches` | `3` | Limits cost and waiting time |
+| `recipe_web_search` | `false` | Read the source again for the full recipe |
+| `pantry_basics` | Salt, pepper, oil … | Always counts as available when cooking |
+| `tandoor_url`, `tandoor_token` | – | Tandoor 2.x address and API token (scope "read write") |
+| `tandoor_keyword` | `KI-Vorschlag` | Added to recipes saved from the app |
 
 ## How Picnic is used
 
@@ -62,7 +70,7 @@ Picnic drops idle connections, and the Home Assistant integration then fails onc
 - Camera pictures never leave the device. Barcodes are decoded in the browser.
 - Shopping lists and carts are only accessed through your Home Assistant integrations.
 - For an unknown barcode, only its number is sent to [Open Food Facts](https://world.openfoodfacts.org).
-- With an API key, the product data and your article names are sent to the Claude API when a name is uncertain.
+- With an API key, the product data and your article names are sent to the Claude API when a name is uncertain. Recipe ideas send the names of the food in stock and your wishes.
 - The app is only reachable through Home Assistant Ingress and runs with its own AppArmor profile.
 
 ## Development
@@ -86,8 +94,10 @@ npx eslint@9 pantry/app/static
 | `names.py`, `catalog.py` | Local rules and article list for uniform names |
 | `shopping.py`, `quantity.py` | Bring! list and transfer to Picnic |
 | `ha.py` | Home Assistant REST API |
+| `kitchen.py`, `cook.py` | Recipe ideas and recipes, prompts |
+| `tandoor.py` | Tandoor 2.x API |
 | `openfoodfacts.py` | Product lookup by barcode |
-| `claude.py` | Optional name suggestions |
+| `claude.py` | Claude Messages API |
 | `static/` | User interface and barcode scanner |
 
 ## License

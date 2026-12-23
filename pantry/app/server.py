@@ -16,8 +16,10 @@ import claude
 import names
 import openfoodfacts as off
 from ha import HAError, HomeAssistant
+from kitchen import Kitchen
 from shopping import Shopping
 from store import NameTakenError, NotFoundError, Store, StoreError
+from tandoor import TandoorError
 
 log = logging.getLogger("pantry")
 
@@ -48,7 +50,10 @@ class BadRequestError(Exception):
 
 def load_options(path: Path) -> dict:
     options = {"min_stock": 1, "claude_api_key": "", "claude_model": "claude-haiku-5-5",
-               "max_quantity": 10, "notification": False, "notify_service": ""}
+               "max_quantity": 10, "notification": False, "notify_service": "",
+               "recipe_model": "claude-sonnet-5-6", "suggestion_count": 4, "max_web_searches": 3,
+               "recipe_web_search": False, "tandoor_url": "", "tandoor_token": "", "tandoor_keyword": "KI-Vorschlag",
+               "pantry_basics": "Salz, Pfeffer, Pflanzenöl, Wasser, Zucker, gängige getrocknete Gewürze"}
     try:
         saved = json.loads(path.read_text("utf-8"))
         options.update({k: v for k, v in saved.items() if v is not None})
@@ -62,6 +67,7 @@ class App:
         self.store = store
         self.options = options
         self.shopping = Shopping(store, ha or HomeAssistant(), options)
+        self.kitchen = Kitchen(store, options)
 
     def state(self) -> dict:
         rows = self.store.shopping()
@@ -107,6 +113,26 @@ class App:
     def set_term(self, body: dict) -> dict:
         self.store.set_term(str(body.get("name") or ""), body.get("search"), body.get("by"))
         return {"terms": self.store.terms()}
+
+    def buy_missing(self, body: dict) -> dict:
+        """Puts the missing ingredients of a recipe on the Bring! list."""
+        if not self.shopping.bring:
+            raise StoreError("Wähle zuerst in den Einstellungen deine Bring-Liste aus.")
+        wanted = self.kitchen.missing(self.kitchen.raw_recipe(str(body.get("source")), str(body.get("id"))))
+        if not wanted:
+            raise StoreError("Es fehlt nichts mehr.")
+        ids = [self.store.ensure(name) for name in wanted]
+        self.shopping.request(ids)
+        return {"names": [self.store.article(i)["name"] for i in ids]}
+
+    def used(self, body: dict, user: str) -> dict:
+        """Books what was used up while cooking."""
+        ids = body.get("articles")
+        if not isinstance(ids, list) or not ids or len(ids) > MAX_IMPORT:
+            raise BadRequestError("Bitte mindestens einen Artikel auswählen.")
+        for ident in ids:
+            self.store.article(_int(ident))
+        return {"results": [self._book(ident, "use", user=user) for ident in ids]}
 
     def sync(self, body: dict) -> dict:
         items = body.get("items")
@@ -270,7 +296,7 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                 self._json({"error": str(err), "merge_into": err.article_id}, 409)
             except NotFoundError as err:
                 self._json({"error": str(err)}, 404)
-            except HAError as err:
+            except (HAError, TandoorError) as err:
                 self._json({"error": str(err)}, 502)
             except (BadRequestError, StoreError) as err:
                 self._json({"error": str(err)}, 400)
@@ -302,6 +328,12 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                 "POST /api/shopping/request": lambda: app.request(body),
                 "GET /api/shopping/terms": lambda: {"terms": app.store.terms()},
                 "POST /api/shopping/terms": lambda: app.set_term(body),
+                "GET /api/cook": lambda: app.kitchen.status(),
+                "POST /api/cook/ideas": lambda: app.kitchen.start(body),
+                "POST /api/cook/recipe": lambda: app.kitchen.recipe(str(body.get("id")), body.get("refresh") is True),
+                "POST /api/cook/save": lambda: app.kitchen.save(str(body.get("id"))),
+                "POST /api/cook/buy": lambda: app.buy_missing(body),
+                "POST /api/cook/used": lambda: app.used(body, self._user()),
                 "GET /api/sync": lambda: app.shopping.sync_status(),
                 "POST /api/sync": lambda: app.sync(body),
                 "GET /api/syncs": lambda: {"syncs": app.store.syncs()},
@@ -309,8 +341,8 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
             if route in simple:
                 self._json(simple[route]())
                 return
-            m = re.fullmatch(r"(GET|POST|DELETE) /api/(articles|products|bookings)/(\d{1,15})(?:/(book|merge|undo))?",
-                             route, re.ASCII)
+            m = re.fullmatch(r"(GET|POST|DELETE) /api/(articles|products|bookings|tandoor)/(\d{1,15})"
+                             r"(?:/(book|merge|undo))?", route, re.ASCII)
             if m:
                 method, kind, ident, action = m.groups()
                 with_id = {
@@ -319,6 +351,7 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                     ("DELETE", "articles", None): lambda: app.store.delete(int(ident)),
                     ("POST", "articles", "book"): lambda: app.book(int(ident), body, self._user()),
                     ("POST", "articles", "merge"): lambda: app.store.merge(int(ident), _int(body.get("into"))),
+                    ("GET", "tandoor", None): lambda: app.kitchen.own_recipe(int(ident)),
                     ("DELETE", "products", None): lambda: app.store.unlink_product(ident),
                     ("POST", "bookings", "undo"): lambda: app.undo(int(ident)),
                 }.get((method, kind, action))

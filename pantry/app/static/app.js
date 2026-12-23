@@ -1,3 +1,4 @@
+import { initCooking, loadCooking } from "./cooking.js";
 import { liveCameraAllowed, loadDecoder, readPhoto, readVideo } from "./scanner.js";
 import { initShopping, loadShopping } from "./shopping.js";
 import { $, api, el, empty, icon, show, showError, stepper } from "./ui.js";
@@ -6,7 +7,7 @@ import { $, api, el, empty, icon, show, showError, stepper } from "./ui.js";
 let state = { articles: [], categories: [], min_stock: 1, shopping: { connected: false, error: "" } };
 const skipped = new Set(); // missing articles the user does not want on the list right now
 let tab = "stock";
-const TITLES = { stock: "Vorrat", missing: "Fehlt", shopping: "Einkauf", history: "Verlauf" };
+const TITLES = { stock: "Vorrat", missing: "Fehlt", shopping: "Einkauf", cooking: "Kochen", history: "Verlauf" };
 
 const isLoose = (a) => a.counting === "loose";
 
@@ -29,8 +30,9 @@ function setTab(name) {
     b.classList.toggle("active", b.dataset.tab === name);
     b.setAttribute("aria-pressed", String(b.dataset.tab === name));
   }
-  for (const t of ["stock", "missing", "shopping", "history"]) show($(`tab-${t}`), t === name);
+  for (const t of ["stock", "missing", "shopping", "cooking", "history"]) show($(`tab-${t}`), t === name);
   if (name === "shopping") loadShopping().catch((err) => showError($("error"), err));
+  if (name === "cooking") loadCooking();
   if (name === "history") renderHistory().catch((err) => showError($("error"), err));
 }
 
@@ -597,5 +599,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 initShopping(refresh);
+initCooking({ refresh, toast });
 setTab("stock");
 refresh();

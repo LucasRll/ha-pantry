@@ -4,9 +4,9 @@ configuration:
     description: An article counts as missing when fewer packages are left. 1 means only when nothing is left. Can be changed per article in the app.
   claude_api_key:
     name: Claude API key (optional)
-    description: Only used when the local rules find no reliable name for a new barcode. Leave empty to keep everything local.
+    description: For recipe ideas, and for article names when the local rules are unsure. Pantry and shopping work without it.
   claude_model:
-    name: Claude model
+    name: Claude model for article names
     description: Model used for the name suggestions.
   max_quantity:
     name: Maximum quantity per item for Picnic
@@ -17,3 +17,27 @@ configuration:
   notify_service:
     name: Additional notify service
     description: Optional, e.g. notify.mobile_app_my_phone.
+  recipe_model:
+    name: Claude model for recipes
+    description: Model for recipe ideas and full recipes.
+  suggestion_count:
+    name: Number of recipe ideas
+    description: How many dishes Claude suggests per request (3 to 5).
+  max_web_searches:
+    name: Maximum web searches per request
+    description: Limits cost and waiting time. One search costs about 1 cent plus tokens.
+  recipe_web_search:
+    name: Web search for the full recipe
+    description: Reads the source again for the full recipe. More accurate, but slower and slightly more expensive.
+  pantry_basics:
+    name: Basics
+    description: Ingredients that always count as available when cooking.
+  tandoor_url:
+    name: Tandoor address
+    description: For example http://192.168.1.50:8002. Leave empty to turn Tandoor off.
+  tandoor_token:
+    name: Tandoor API token
+    description: From Tandoor under Settings, API, with the scope "read write".
+  tandoor_keyword:
+    name: Tandoor keyword
+    description: Keyword for recipes that are saved from the app.

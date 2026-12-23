@@ -37,17 +37,31 @@ Wähle über das Symbol oben rechts unter „Einstellungen“ deine Bring-Liste 
 
 Übertragene Artikel werden in Bring abgehakt und gelten als unterwegs, bis du sie einräumst. Kommt etwas nicht an, tippe unter „Fehlt“ auf „Doch auf Bring“.
 
+## Kochen
+
+Wähle deine Wünsche und tippe auf „Ideen holen“. Die App durchsucht zuerst Tandoor, danach recherchiert Claude neue vegane Gerichte. Berücksichtigt wird nur, was gerade im Vorrat ist, ohne Haushalt und Drogerie. Du kannst die App währenddessen verlassen.
+
+Im Rezept hakst du Schritte durch Antippen ab. Fehlende Zutaten setzt du mit einem Tipp auf Bring. „Fertig gekocht“ fragt, was aufgebraucht ist; ohne deine Auswahl wird nichts ausgetragen. Ausführliche Rezepte bleiben 7 Tage gespeichert und kosten beim erneuten Öffnen nichts.
+
+Für neue Ideen brauchst du einen Claude API-Schlüssel, für die eigene Sammlung den Zugang zu Tandoor 2.x. Beides geht auch einzeln.
+
 ## Konfiguration
 
 | Option | Beschreibung |
 |---|---|
 | Mindestbestand (Standard) | Sind weniger Packungen da, fehlt der Artikel. 1 heißt: erst wenn nichts mehr da ist. |
-| Claude API-Schlüssel | Optional. Wird nur gefragt, wenn die lokalen Regeln unsicher sind. |
-| Claude-Modell | Modell für die Namensvorschläge |
+| Claude API-Schlüssel | Optional. Für Rezeptideen und für Artikelnamen, bei denen die lokalen Regeln unsicher sind. |
+| Claude-Modell für Artikelnamen | Modell für die Namensvorschläge |
+| Claude-Modell für Rezepte | Modell für Ideen und ausführliche Rezepte |
+| Anzahl Rezeptideen | 3 bis 5 Gerichte je Anfrage |
+| Höchstzahl Websuchen | Begrenzt Kosten und Wartezeit |
+| Websuche auch beim Rezept | Liest beim ausführlichen Rezept die Quelle nach |
+| Grundvorrat | Gilt beim Kochen immer als vorhanden |
+| Tandoor-Adresse, API-Token, Schlagwort | Zugang zu Tandoor 2.x, Token mit „read write“ |
 | Höchstmenge | Obergrenze je Artikel beim Senden an Picnic |
 | Benachrichtigung | Meldung in Home Assistant nach jeder Übertragung |
 | Benachrichtigungsdienst | Optional, zusätzlich z. B. `notify.mobile_app_mein_handy` |
 
 ## Daten
 
-Alles liegt in `/data/pantry.db` und ist im Home-Assistant-Backup enthalten. Die App hält während eines Backups kurz an. Kamerabilder verlassen das Handy nicht. Bei einem unbekannten Barcode geht nur dessen Nummer an Open Food Facts. Mit Claude-Schlüssel gehen bei unsicheren Namen zusätzlich die Produktdaten und deine Artikelnamen an die Claude API.
+Alles liegt in `/data/pantry.db` und ist im Home-Assistant-Backup enthalten. Die App hält während eines Backups kurz an. Kamerabilder verlassen das Handy nicht. Bei einem unbekannten Barcode geht nur dessen Nummer an Open Food Facts. Mit Claude-Schlüssel gehen bei unsicheren Namen zusätzlich die Produktdaten und deine Artikelnamen an die Claude API, bei Rezeptideen die Namen der vorhandenen Lebensmittel und deine Wünsche.

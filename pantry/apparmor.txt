@@ -2,7 +2,7 @@
 
 # AppArmor profile for the pantry app.
 # Allows only what the app needs: run Python, read its own files,
-# write to /data and use the network (Ingress, Home Assistant, Open Food Facts, Claude API).
+# write to /data and use the network (Ingress, Home Assistant, Open Food Facts, Claude API, Tandoor).
 profile pantry flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
 
