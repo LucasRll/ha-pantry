@@ -3,7 +3,6 @@
 ## 0.5.1
 
 - Datenschutz: Die Bibliothek für die Fotoerkennung (`onnxruntime`) hat in 0.5.0 ab dem ersten Foto von sich aus versucht, Nutzungsdaten an Microsoft zu senden. Das ist jetzt abgeschaltet
-- Keine Warnungen mehr im Protokoll über fehlende Grafikkarten
 
 ## 0.5.0
 

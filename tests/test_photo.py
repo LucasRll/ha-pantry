@@ -55,7 +55,7 @@ def test_onnxruntime_does_not_send_usage_data():
     env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
     result = subprocess.run([sys.executable, "-c", code], env=env, cwd=Path(vision.__file__).parent,  # noqa: S603
                             capture_output=True, text=True, check=True)
-    assert (result.stdout.strip(), result.stderr) == ("1", "")
+    assert (result.stdout.strip(), "telemetry" in result.stderr) == ("1", False)
 
 
 def test_every_label_is_a_known_article(model):

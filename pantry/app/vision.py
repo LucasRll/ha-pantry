@@ -54,7 +54,6 @@ class Model:
         # Imported here because the rest of the app has to work without it
         import onnxruntime  # type: ignore[import-untyped]
 
-        onnxruntime.set_default_logger_severity(3)  # errors only, not that there is no graphics card
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = 2
         options.log_severity_level = 3
