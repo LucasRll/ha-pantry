@@ -82,7 +82,10 @@ class HomeAssistant:
 
     def items(self, entity_id: str) -> list[dict]:
         data = self.service("todo.get_items", {"entity_id": entity_id, "status": ["needs_action"]}, response=True)
-        return ((data.get("service_response") or {}).get(entity_id) or {}).get("items") or []
+        answer = (data.get("service_response") or {}).get(entity_id)
+        if answer is None:  # Home Assistant skips missing and unavailable lists without an error
+            raise HAError("Die Liste ist in Home Assistant gerade nicht verfügbar.")
+        return answer.get("items") or []
 
     def add_item(self, entity_id: str, name: str, description: str = "") -> None:
         data = {"entity_id": entity_id, "item": name}

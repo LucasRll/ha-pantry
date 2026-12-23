@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Neue, durchgehend helle Oberfläche: große Titel, schwebende Tab-Leiste, farbige Kategorien, Schalter für „da / leer“ und Einblendungen von unten
+- Neue Einstellungen in der App (Symbol oben rechts): Bring-Liste und Picnic-Warenkorb auswählen, wechseln oder trennen
+- Fehlerbehebung: Ist die Bring-Liste in Home Assistant gerade nicht verfügbar, gehen Einträge nicht mehr verloren, sondern werden später nachgetragen
+
 ## 0.2.0
 
 Neues Modul Einkauf. Unter „Einkauf“ verbindest du zuerst deine Bring-Liste und den Picnic-Warenkorb.

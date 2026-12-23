@@ -36,3 +36,24 @@ export function showError(node, err) {
   node.textContent = err ? err.message : "";
   show(node, Boolean(err));
 }
+
+export function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+/** Minus, number and plus in one control. Without a callback the button is disabled. */
+export function stepper(name, value, minus, plus, labels) {
+  const button = (sign, label, action) => el("button", {
+    type: "button", disabled: !action, "aria-label": `${name}: ${label}`, onclick: action || (() => {}),
+  }, icon(sign));
+  return el("div", { class: "stepper" }, button("minus", labels[0], minus),
+    el("span", { class: "qty" }, String(value)), button("plus", labels[1], plus));
+}
+
+export const empty = (name, title, text) => el("div", { class: "empty" }, icon(name), el("h2", {}, title), el("p", {}, text));

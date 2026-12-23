@@ -25,6 +25,7 @@ class FakeHA:
         self.stale = False  # the next refresh of Picnic fails
         self.picnic_state = "0"
         self.serial = 0
+        self.gone = ""  # a list that is unavailable
 
     def put(self, name: str, description: str = "", status: str = "needs_action") -> dict:
         self.serial += 1
@@ -64,6 +65,8 @@ class FakeHA:
 
     def do_todo_get_items(self, data):
         entity = data["entity_id"]
+        if entity == self.gone:
+            return 200, {"service_response": {}}
         items = self.items if entity == BRING else [
             {"uid": str(i), "summary": n, "status": "needs_action"} for i, n in enumerate(self.cart)]
         return 200, {"service_response": {entity: {"items": [i for i in items if i["status"] in data["status"]]}}}

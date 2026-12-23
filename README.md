@@ -37,7 +37,7 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 2. Install **Vorrat** and start it.
 3. Turn on **Show in sidebar**.
 
-Home Assistant OS or Supervised is required. For shopping, set up the [Bring!](https://www.home-assistant.io/integrations/bring/) and optionally the [Picnic](https://www.home-assistant.io/integrations/picnic/) integration, then connect the lists in the app under **Einkauf**.
+Home Assistant OS or Supervised is required. For shopping, set up the [Bring!](https://www.home-assistant.io/integrations/bring/) and optionally the [Picnic](https://www.home-assistant.io/integrations/picnic/) integration, then choose the lists in the settings of the app (icon at the top right).
 
 ## Configuration
 

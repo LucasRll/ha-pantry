@@ -1,5 +1,5 @@
 name: Vorrat
-version: "0.2.0"
+version: "0.3.0"
 slug: pantry
 description: Vorrat per Barcode verwalten, Fehlendes auf Bring setzen und an Picnic senden
 url: https://github.com/LucasRll/ha-pantry

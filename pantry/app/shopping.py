@@ -64,13 +64,18 @@ class Shopping:
 
     def connect(self, bring: str, picnic: str) -> None:
         choices = self.setup()
-        if bring not in {c["id"] for c in choices["bring"]}:
-            raise StoreError("Bitte eine Bring-Liste auswählen.")
+        if bring and bring not in {c["id"] for c in choices["bring"]}:
+            raise StoreError("Diese Bring-Liste gibt es nicht.")
+        if picnic and not bring:
+            raise StoreError("Für Picnic wird auch eine Bring-Liste gebraucht.")
         if picnic and picnic not in {c["id"] for c in choices["picnic"]}:
             raise StoreError("Diesen Picnic-Warenkorb gibt es nicht.")
         self.store.set_setting("bring", bring)
         self.store.set_setting("picnic", picnic)
-        self._refresh_open()
+        self.open_ids = set()
+        self.error = ""
+        if bring:
+            self._refresh_open()
 
     # ---------- Inventory -> Bring! ----------
     def after_change(self, article: dict, reason: str, was_missing: bool, amount: int = 1) -> None:
@@ -180,7 +185,7 @@ class Shopping:
     # ---------- List for the user interface ----------
     def overview(self) -> dict:
         if not self.bring:
-            return {"connected": False, **self.setup()}
+            return {"connected": False}
         items = [self._describe(i) for i in self.ha.items(self.bring) if i.get("uid") and i.get("summary")]
         return {"connected": True, "items": sorted(items, key=lambda i: names.key(i["name"])),
                 "max_quantity": self.max_quantity, "picnic": bool(self.picnic)}

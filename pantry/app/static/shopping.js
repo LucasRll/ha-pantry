@@ -1,5 +1,5 @@
 // Shopping view: the Bring! list, Picnic search terms and the transfer to the Picnic cart
-import { $, api, el, show, showError } from "./ui.js";
+import { $, api, el, show, showError, stepper } from "./ui.js";
 
 const PROBLEM = {
   not_found: "nicht gefunden", partial: "teilweise", not_checked: "nicht abgehakt", error: "Fehler",
@@ -20,43 +20,46 @@ export async function loadShopping() {
   try {
     const result = await api("shopping");
     showError($("shopping-error"));
+    show($("list"), result.connected);
+    show($("connect-hint"), !result.connected);
     if (result.connected) {
       data = result;
-      show($("list"));
-      show($("connect"), false);
       render();
-    } else {
-      showConnect(result);
     }
   } catch (err) {
     showError($("shopping-error"), err);
   }
 }
 
-// ---------- Setup ----------
-function showConnect(setup) {
-  const options = (lists) => lists.map((l) => el("option", { value: l.id }, l.name));
-  $("connect-bring").replaceChildren(...options(setup.bring));
-  $("connect-picnic").replaceChildren(...options(setup.picnic), el("option", { value: "" }, "ohne Picnic"));
-  if (setup.current.bring) {
-    $("connect-bring").value = setup.current.bring;
-    $("connect-picnic").value = setup.current.picnic;
+// ---------- Settings ----------
+async function openSettings() {
+  $("connect-bring").replaceChildren();
+  $("connect-picnic").replaceChildren();
+  showError($("connect-error"));
+  $("settings").showModal();
+  try {
+    const { bring, picnic, current } = await api("shopping/setup");
+    const fill = (select, lists, none, value) => {
+      select.replaceChildren(...lists.map((l) => el("option", { value: l.id }, l.name)), el("option", { value: "" }, none));
+      select.value = value;
+    };
+    // The first list is only a suggestion, nothing is connected before saving
+    fill($("connect-bring"), bring, "keine", current.bring || (bring[0]?.id ?? ""));
+    fill($("connect-picnic"), picnic, "keine", current.bring ? current.picnic : (picnic[0]?.id ?? ""));
+    if (!bring.length) throw new Error("In Home Assistant ist keine Bring-Liste eingerichtet.");
+  } catch (err) {
+    showError($("connect-error"), err);
   }
-  show($("connect-cancel"), Boolean(setup.current.bring));
-  if (!setup.bring.length) {
-    showError($("shopping-error"), new Error("In Home Assistant ist keine Bring-Liste eingerichtet."));
-  }
-  show($("list"), false);
-  show($("connect"));
 }
 
 async function connect(event) {
   event.preventDefault();
   try {
     await api("shopping/connect", { bring: $("connect-bring").value, picnic: $("connect-picnic").value });
+    $("settings").close();
     await refreshAll();
   } catch (err) {
-    showError($("shopping-error"), err);
+    showError($("connect-error"), err);
   }
 }
 
@@ -77,13 +80,8 @@ function render() {
 }
 
 function row(item) {
-  const change = (step) => () => {
-    counts.set(item.uid, Math.max(1, Math.min(count(item) + step, data.max_quantity)));
-    render();
-  };
-  const step = (label, by, stop) => el("button", {
-    type: "button", class: "round", disabled: stop, "aria-label": `${item.name}: ${label}`, onclick: change(by),
-  }, by > 0 ? "+" : "−");
+  const n = count(item);
+  const change = (value) => () => { counts.set(item.uid, value); render(); };
   return el("li", { class: `buy${off.has(item.uid) ? " off" : ""}` },
     el("label", { class: "name check" },
       el("input", {
@@ -91,8 +89,8 @@ function row(item) {
         onchange: (e) => { if (e.target.checked) off.delete(item.uid); else off.add(item.uid); render(); },
       }),
       el("span", {}, item.name, item.description ? el("small", {}, item.description) : null)),
-    data.picnic ? el("div", { class: "stepper" }, step("weniger", -1, count(item) <= 1),
-      el("span", { class: "qty" }, String(count(item))), step("mehr", 1, count(item) >= data.max_quantity)) : null,
+    data.picnic ? stepper(item.name, n, n > 1 ? change(n - 1) : null, n < data.max_quantity ? change(n + 1) : null,
+      ["weniger", "mehr"]) : null,
     data.picnic ? how(item) : null);
 }
 
@@ -193,7 +191,7 @@ function showJob(job) {
       : `${done.length} von ${job.total} im Warenkorb`;
     $("sync-text").textContent = job.error || (rest.length
       ? "Was nicht geklappt hat, bleibt auf der Bring-Liste." : "Die Artikel sind in Bring abgehakt.");
-    const block = (title, rows) => (rows.length ? [el("h3", {}, title), el("ul", { class: "rows" }, ...rows)] : []);
+    const block = (title, rows) => (rows.length ? [el("h3", {}, title), el("ul", { class: "card rows" }, ...rows)] : []);
     $("sync-result").replaceChildren(
       ...block("Nicht übertragen", rest.map(problemRow)),
       ...block("Übertragen", done.map(doneRow)),
@@ -222,10 +220,9 @@ async function poll() {
 export function initShopping(refresh) {
   refreshAll = refresh;
   $("connect").addEventListener("submit", connect);
-  $("connect-cancel").addEventListener("click", loadShopping);
-  $("connect-open").addEventListener("click", async () => {
-    try { showConnect(await api("shopping/setup")); } catch (err) { showError($("shopping-error"), err); }
-  });
+  $("connect-cancel").addEventListener("click", () => $("settings").close());
+  $("connect-open").addEventListener("click", openSettings);
+  $("settings-open").addEventListener("click", openSettings);
   $("list-all").addEventListener("change", (e) => {
     off.clear();
     if (!e.target.checked) data.items.forEach((i) => off.add(i.uid));

@@ -1,14 +1,14 @@
 import { liveCameraAllowed, loadDecoder, readPhoto, readVideo } from "./scanner.js";
 import { initShopping, loadShopping } from "./shopping.js";
-import { $, api, el, show, showError } from "./ui.js";
+import { $, api, el, empty, icon, show, showError, stepper } from "./ui.js";
 
 // ---------- State and lists ----------
 let state = { articles: [], categories: [], min_stock: 1, shopping: { connected: false, error: "" } };
 const skipped = new Set(); // missing articles the user does not want on the list right now
 let tab = "stock";
+const TITLES = { stock: "Vorrat", missing: "Fehlt", shopping: "Einkauf", history: "Verlauf" };
 
 const isLoose = (a) => a.counting === "loose";
-const stockText = (a) => (isLoose(a) ? (a.quantity ? "da" : "leer") : String(a.quantity));
 
 async function refresh() {
   try {
@@ -24,6 +24,7 @@ async function refresh() {
 
 function setTab(name) {
   tab = name;
+  $("title").textContent = TITLES[name];
   for (const b of $("tabs").children) {
     b.classList.toggle("active", b.dataset.tab === name);
     b.setAttribute("aria-pressed", String(b.dataset.tab === name));
@@ -34,26 +35,25 @@ function setTab(name) {
 }
 
 function articleRow(a) {
-  const minus = el("button", {
-    type: "button", class: "round", disabled: a.quantity === 0,
-    "aria-label": `${a.name}: aufgebraucht`, onclick: () => book(a, "use"),
-  }, "−");
-  const plus = el("button", {
-    type: "button", class: "round", disabled: isLoose(a) && a.quantity > 0,
-    "aria-label": `${a.name}: hinzufügen`, onclick: () => book(a, "add"),
-  }, "+");
-  return el("li", { class: a.quantity ? "" : "gone" },
-    el("button", { type: "button", class: "name", onclick: () => openSheet(a.id) }, a.name,
-      a.missing && a.restock === "ask" ? el("small", {}, "nachfragen") : null),
-    minus, el("span", { class: "qty" }, stockText(a)), plus);
+  const name = el("button", { type: "button", class: "name", onclick: () => openSheet(a.id) }, a.name,
+    a.missing && a.restock === "ask" ? el("small", {}, "nachfragen") : null);
+  const control = isLoose(a)
+    ? el("input", {
+      type: "checkbox", class: "switch", role: "switch", checked: a.quantity > 0, "aria-label": `${a.name} ist da`,
+      onchange: (e) => book(a, e.target.checked ? "add" : "use"),
+    })
+    : stepper(a.name, a.quantity, a.quantity ? () => book(a, "use") : null, () => book(a, "add"),
+      ["aufgebraucht", "hinzufügen"]);
+  return el("li", { class: a.quantity ? "" : "gone" }, name, control);
 }
 
 function groups(articles) {
-  return state.categories.flatMap((category) => {
+  return state.categories.flatMap((category, i) => {
     const rows = articles.filter((a) => a.category === category);
-    return rows.length
-      ? [el("section", { class: "card" }, el("h2", {}, category), el("ul", { class: "rows" }, ...rows.map(articleRow)))]
-      : [];
+    return rows.length ? [
+      el("h2", { class: "group" }, el("i", { class: `c${i}` }, icon(`c${i}`)), category),
+      el("ul", { class: "card rows" }, ...rows.map(articleRow)),
+    ] : [];
   });
 }
 
@@ -61,7 +61,8 @@ function render() {
   const inStock = state.articles.filter((a) => a.quantity > 0);
   const missing = state.articles.filter((a) => a.missing);
   $("summary").textContent = `${inStock.length} Artikel da, ${missing.length} ${missing.length === 1 ? "fehlt" : "fehlen"}`;
-  $("missing-count").textContent = missing.length ? `(${missing.length})` : "";
+  $("missing-count").textContent = String(missing.length);
+  show($("missing-count"), missing.length > 0);
 
   const words = $("filter").value.trim().toLocaleLowerCase("de").split(/\s+/);
   // A search also finds articles that are used up, so they can be put back with one tap
@@ -70,9 +71,8 @@ function render() {
     : inStock;
   $("stock").replaceChildren(...groups(hits));
   if (!hits.length) {
-    $("stock").append(el("p", { class: "empty" }, words[0]
-      ? "Dazu gibt es keinen Artikel."
-      : "Noch nichts im Vorrat. Tippe auf „Einräumen“ und scanne das erste Produkt."));
+    $("stock").append(words[0] ? empty("search", "Nichts gefunden", "Dazu gibt es keinen Artikel.")
+      : empty("stock", "Noch nichts im Vorrat", "Tippe auf „Einräumen“ und scanne das erste Produkt."));
   }
   renderMissing(missing);
 }
@@ -80,16 +80,16 @@ function render() {
 function renderMissing(missing) {
   const box = $("missing");
   if (!missing.length) {
-    box.replaceChildren(el("p", { class: "empty" }, "Gerade fehlt nichts."));
+    box.replaceChildren(empty("check", "Alles da", "Gerade fehlt nichts."));
     return;
   }
   if (!state.shopping.connected) {
-    box.replaceChildren(el("p", { class: "note" }, "Unter „Einkauf“ kannst du deine Bring-Liste verbinden. ",
+    box.replaceChildren(el("p", { class: "note" }, "In den Einstellungen kannst du deine Bring-Liste auswählen. ",
       "Dann landet, was fehlt, automatisch dort."), ...groups(missing));
     return;
   }
   const part = (title, list, ...extra) => (list.length
-    ? [el("section", { class: "card" }, el("h2", {}, title), el("ul", { class: "rows" }, ...list), ...extra)] : []);
+    ? [el("h3", {}, title), el("ul", { class: "card rows" }, ...list), ...extra] : []);
   const open = missing.filter((a) => a.list === "none");
   const chosen = open.filter((a) => !skipped.has(a.id));
   const rows = open.map((a) => el("li", {}, el("label", { class: "name check" },
@@ -98,7 +98,7 @@ function renderMissing(missing) {
       onchange: (e) => { if (e.target.checked) skipped.delete(a.id); else skipped.add(a.id); render(); },
     }), a.name)));
   const send = el("button", {
-    type: "button", class: "btn-primary", disabled: !chosen.length, onclick: () => putOnList(chosen.map((a) => a.id)),
+    type: "button", class: "primary", disabled: !chosen.length, onclick: () => putOnList(chosen.map((a) => a.id)),
   }, `${chosen.length} auf die Bring-Liste setzen`);
   const again = (a) => el("button", { type: "button", class: "link", onclick: () => putOnList([a.id]) }, "Doch auf Bring");
   box.replaceChildren(
@@ -266,7 +266,7 @@ async function openSheet(id) {
   show($("sheet-merge"), false);
   $("sheet-products").replaceChildren(...(a.products.length ? [
     el("h3", {}, "Gemerkte Barcodes"),
-    el("ul", { class: "rows" }, ...a.products.map((p) => el("li", {},
+    el("ul", { class: "card rows" }, ...a.products.map((p) => el("li", {},
       el("div", { class: "name" }, p.name || "Ohne Produktname",
         el("small", {}, [p.brand, p.size, p.barcode].filter(Boolean).join(" · "))),
       el("button", { type: "button", class: "link", onclick: () => forgetProduct(p.barcode) }, "Vergessen")))),

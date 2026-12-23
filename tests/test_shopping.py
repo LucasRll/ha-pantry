@@ -154,6 +154,25 @@ def test_change_is_kept_while_home_assistant_is_away(app, fake):
     assert app.state()["articles"][0]["list"] == "bring"
 
 
+def test_change_is_kept_while_the_list_is_unavailable(app, fake):
+    penne, = add(app, "Penne")
+    fake.gone = BRING
+    use(app, penne)
+    assert (fake.items, app.state()["articles"][0]["list"]) == ([], "pending")
+    fake.gone = ""
+    app.shopping.process()
+    assert fake.open() == {"Penne": ""}
+
+
+def test_disconnect(app, fake):
+    app.shopping.connect("", "")
+    assert app.shopping.overview() == {"connected": False}
+    use(app, add(app, "Penne")[0])
+    assert fake.items == []
+    with pytest.raises(StoreError):
+        app.shopping.connect("", PICNIC)
+
+
 # ---------- Bring! -> Picnic ----------
 def buy_tofu(app):
     tofu = app.store.ensure("Räuchertofu")

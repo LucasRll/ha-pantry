@@ -24,7 +24,7 @@ Tippe in der Liste auf den Namen. Dort änderst du Name, Kategorie, Zählweise, 
 
 ## Einkauf
 
-Öffne „Einkauf“ und verbinde deine Bring-Liste und den Picnic-Warenkorb. Beide müssen als Integration in Home Assistant eingerichtet sein.
+Wähle über das Symbol oben rechts unter „Einstellungen“ deine Bring-Liste und den Picnic-Warenkorb aus. Dort kannst du sie auch wechseln oder mit „keine“ trennen. Beide müssen als Integration in Home Assistant eingerichtet sein.
 
 **Bring:** Fällt ein Artikel unter seinen Mindestbestand, setzt die App ihn auf die Liste. Räumst du ihn ein, wird er abgehakt. Was schon vor dem Verbinden gefehlt hat und Artikel mit der Regel „nachfragen“ wählst du unter „Fehlt“ selbst aus. Löscht jemand einen Eintrag in Bring, trägt die App ihn nicht von allein wieder ein.
 
