@@ -1,5 +1,5 @@
 name: Vorrat
-version: "0.6.0"
+version: "0.6.1"
 slug: pantry
 description: Vorrat per Barcode verwalten, mit Bring und Picnic einkaufen, vegane Rezeptideen holen
 url: https://github.com/LucasRll/ha-pantry
@@ -12,7 +12,7 @@ backup: cold
 homeassistant: "2024.8.0"
 homeassistant_api: true
 ingress: true
-panel_icon: mdi:fridge
+panel_icon: mdi:package-variant-closed
 panel_title: Vorrat
 panel_admin: false
 options:

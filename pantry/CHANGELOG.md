@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Neues App-Icon passend zur Oberfläche, dazu ein passendes Symbol in der Seitenleiste
+
 ## 0.6.0
 
 - **Kategorien:** Neue Artikel bekommen ihre Kategorie jetzt aus Wörtern im Namen, aus den Produktdaten von Open Food Facts und, mit API-Schlüssel, von Claude. Was heute unter „Sonstiges“ steht, wird nach dem Update einmal automatisch einsortiert. Von dir gewählte Kategorien bleiben unverändert
