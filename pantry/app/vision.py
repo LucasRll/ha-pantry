@@ -7,6 +7,7 @@ confirms is remembered as a short list of numbers, so other varieties are learne
 import io
 import json
 import logging
+import os
 import secrets
 import threading
 from collections import OrderedDict
@@ -18,6 +19,10 @@ import names
 from store import Store, StoreError
 
 log = logging.getLogger("pantry.vision")
+
+# onnxruntime sends usage data to Microsoft by default. It reads this variable when it is loaded;
+# its function disable_telemetry_events() comes too late.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 MODEL_DIR = Path(__file__).parent / "model"
 SIZE = 260
@@ -49,6 +54,7 @@ class Model:
         # Imported here because the rest of the app has to work without it
         import onnxruntime  # type: ignore[import-untyped]
 
+        onnxruntime.set_default_logger_severity(3)  # errors only, not that there is no graphics card
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = 2
         options.log_severity_level = 3

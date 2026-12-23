@@ -1,5 +1,5 @@
 name: Vorrat
-version: "0.5.0"
+version: "0.5.1"
 slug: pantry
 description: Vorrat per Barcode verwalten, mit Bring und Picnic einkaufen, vegane Rezeptideen holen
 url: https://github.com/LucasRll/ha-pantry

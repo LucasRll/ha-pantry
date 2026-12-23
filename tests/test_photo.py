@@ -1,5 +1,8 @@
 import base64
 import json
+import os
+import subprocess
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -43,6 +46,16 @@ def test_fruit_and_packages(app):
     assert (result["names"][0], result["sure"], result["package"], result["note"]) == ("Bananen", True, False, "")
     assert shoot(app, "package")["package"] is True
     assert app.store.articles() == []  # nothing is booked without a confirmation
+
+
+def test_onnxruntime_does_not_send_usage_data():
+    """The variable only works if it is set before the library is loaded."""
+    code = ("import os, sys, vision; assert 'onnxruntime' not in sys.modules;"
+            " vision.Model(); print(os.environ['ORT_DISABLE_TELEMETRY'])")
+    env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+    result = subprocess.run([sys.executable, "-c", code], env=env, cwd=Path(vision.__file__).parent,  # noqa: S603
+                            capture_output=True, text=True, check=True)
+    assert (result.stdout.strip(), result.stderr) == ("1", "")
 
 
 def test_every_label_is_a_known_article(model):

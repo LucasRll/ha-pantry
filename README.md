@@ -74,6 +74,7 @@ Picnic drops idle connections, and the Home Assistant integration then fails onc
 - Shopping lists and carts are only accessed through your Home Assistant integrations.
 - For an unknown barcode, only its number is sent to [Open Food Facts](https://world.openfoodfacts.org).
 - With an API key, the product data and your article names are sent to the Claude API when a name is uncertain. Recipe ideas send the names of the food in stock and your wishes.
+- The usage statistics that ONNX Runtime sends to Microsoft by default are turned off.
 - The app is only reachable through Home Assistant Ingress and runs with its own AppArmor profile.
 
 ## Photo recognition

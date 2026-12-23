@@ -5,7 +5,8 @@ FROM python:3.13-slim-trixie
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/data \
-    PORT=8099
+    PORT=8099 \
+    ORT_DISABLE_TELEMETRY=1
 
 COPY requirements.txt /tmp/
 RUN pip install --no-cache-dir --no-compile --only-binary=:all: -r /tmp/requirements.txt && rm /tmp/requirements.txt
