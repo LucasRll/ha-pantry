@@ -30,6 +30,7 @@ Birnen | Birne
 Blaubeeren | Heidelbeeren; Kulturheidelbeeren
 Blumenkohl
 Brokkoli | Broccoli
+Butternut-Kürbis | Butternut; Kürbis Butternut
 Champignons | Champignon; Champignons weiß; Champignons braun
 Cherrytomaten | Kirschtomaten; Cocktailtomaten; Snacktomaten; Tomaten Cherry
 Chicorée
@@ -40,8 +41,11 @@ Dill
 Eisbergsalat
 Erdbeeren | Erdbeere
 Feldsalat
+Feigen | Feige; frische Feigen
 Fenchel
 Frühlingszwiebeln | Lauchzwiebeln; Frühlingszwiebel
+Granatapfel | Granatäpfel
+Grapefruits | Grapefruit; Pampelmuse
 Grünkohl
 Gurke | Salatgurke; Gurken; Schlangengurke
 Himbeeren | Himbeere
@@ -59,6 +63,7 @@ Kohlrabi
 Koriander frisch
 Lauch | Porree
 Limetten | Limette
+Maiskolben | Zuckermais
 Mandarinen | Mandarine; Clementinen; Clementine
 Mangos | Mango
 Mangold
@@ -67,10 +72,13 @@ Minze
 Nektarinen | Nektarine
 Orangen | Orange; Apfelsinen
 Pak Choi
+Papaya | Papayas
 Paprika gelb | gelbe Paprika
 Paprika grün | grüne Paprika
+Paprika orange | orange Paprika
 Paprika rot | rote Paprika; Spitzpaprika rot
 Paprika | Paprikaschoten; Paprika Mix
+Passionsfrüchte | Passionsfrucht; Maracuja; Maracujas
 Pastinaken | Pastinake
 Petersilie
 Pfirsiche | Pfirsich

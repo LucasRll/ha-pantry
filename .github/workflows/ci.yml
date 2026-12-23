@@ -54,9 +54,15 @@ jobs:
       - run: docker build -t pantry:ci pantry
       - name: Run container and check that it answers
         run: |
+          # Same AppArmor profile and init process as in Home Assistant
+          sudo apparmor_parser -r pantry/apparmor.txt
           # Outside Home Assistant there is no Ingress gateway, so allow the test client explicitly
-          docker run -d --name pantry -p 8099:8099 -e ALLOW_ALL_CLIENTS=1 pantry:ci
+          docker run -d --init --security-opt apparmor=pantry --name pantry -p 8099:8099 -e ALLOW_ALL_CLIENTS=1 pantry:ci
           for i in $(seq 1 20); do curl -sf http://127.0.0.1:8099/api/state && break; sleep 0.5; done
+          # The photo recognition has to work inside the image as well
+          printf '{"image":"%s"}' "$(base64 -w0 tests/photos/bananas.jpg)" > photo.json
+          curl -sf http://127.0.0.1:8099/api/photo -H 'Content-Type: application/json' -d @photo.json | tee answer.json
+          jq -e '.names[0] == "Bananen" and .sure' answer.json
           curl -sf http://127.0.0.1:8099/ | grep -q "<title>Vorrat</title>"
           docker logs pantry
           docker rm -f pantry

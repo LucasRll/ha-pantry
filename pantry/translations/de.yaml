@@ -4,10 +4,13 @@ configuration:
     description: Sind weniger Packungen da, gilt ein Artikel als fehlend. 1 heißt, erst wenn nichts mehr da ist. Je Artikel in der App änderbar.
   claude_api_key:
     name: Claude API-Schlüssel (optional)
-    description: Für Rezeptideen und für Artikelnamen, bei denen die lokalen Regeln unsicher sind. Vorrat und Einkauf funktionieren auch ohne.
+    description: Für Rezeptideen sowie für Artikelnamen und Fotos, bei denen die lokale Erkennung unsicher ist. Vorrat und Einkauf funktionieren auch ohne.
   claude_model:
-    name: Claude-Modell für Artikelnamen
-    description: Modell für die Namensvorschläge.
+    name: Claude-Modell für Artikelnamen und Fotos
+    description: Modell für Namensvorschläge und unklare Fotos.
+  photo_claude:
+    name: Unklare Fotos an Claude senden
+    description: Nur mit API-Schlüssel. Ausgeschaltet verlassen Fotos nie dein Zuhause.
   max_quantity:
     name: Höchstmenge je Artikel bei Picnic
     description: Schutz vor Tippfehlern beim Senden an Picnic.

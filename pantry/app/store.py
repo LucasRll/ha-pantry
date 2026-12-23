@@ -19,6 +19,7 @@ RESTOCK = ("always", "ask", "never")
 PICNIC_BY = ("barcode", "search")
 SYNC_HISTORY = 30
 RECIPE_DAYS = 7
+PHOTOS_PER_ARTICLE = 20
 MAX_QUANTITY = 999
 
 SCHEMA = """
@@ -77,6 +78,14 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE syncs (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
 """, """
 CREATE TABLE recipes (key TEXT PRIMARY KEY, created INTEGER NOT NULL, data TEXT NOT NULL);
+""", """
+CREATE TABLE photos (                      -- what confirmed photos look like, not the photos themselves
+  id INTEGER PRIMARY KEY,
+  article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  booking_id INTEGER NOT NULL,
+  vector BLOB NOT NULL
+);
+CREATE INDEX photos_article ON photos(article_id);
 """]
 
 
@@ -157,6 +166,8 @@ class Store:
             result["products"] = [dict(r) for r in self.db.execute(
                 "SELECT barcode, name, brand, size, vegan FROM products WHERE article_id = ? ORDER BY name, barcode",
                 (article_id,))]
+            result["photos"] = self.db.execute(
+                "SELECT count(*) FROM photos WHERE article_id = ?", (article_id,)).fetchone()[0]
             return result
 
     def own_names(self) -> dict[str, str]:
@@ -258,7 +269,7 @@ class Store:
             quantity = source["quantity"] + target["quantity"]
             if target["counting"] == LOOSE:
                 quantity = min(quantity, 1)
-            for table in ("products", "aliases", "bookings"):
+            for table in ("products", "aliases", "bookings", "photos"):
                 self.db.execute(f"UPDATE {table} SET article_id = ? WHERE article_id = ?",  # noqa: S608
                                 (into, article_id))
             self.db.execute("UPDATE articles SET quantity = ?, picnic_search = ? WHERE id = ?",
@@ -300,6 +311,25 @@ class Store:
             self.db.execute("DELETE FROM aliases WHERE key = ? AND article_id = ?",
                             (names.key(names.clean(row["name"], row["brand"])), row["article_id"]))
 
+    # ---------- Photos ----------
+    def photos(self) -> list[tuple[str, bytes]]:
+        with self.lock:
+            return [(r["name"], r["vector"]) for r in self.db.execute(
+                "SELECT a.name, p.vector FROM photos p JOIN articles a ON a.id = p.article_id")]
+
+    def learn_photo(self, article_id: int, booking_id: int, vector: bytes) -> None:
+        with self.lock, self.db:
+            self.db.execute("INSERT INTO photos (article_id, booking_id, vector) VALUES (?, ?, ?)",
+                            (article_id, booking_id, vector))
+            self.db.execute("DELETE FROM photos WHERE article_id = ?1 AND id NOT IN"
+                            " (SELECT id FROM photos WHERE article_id = ?1 ORDER BY id DESC LIMIT ?2)",
+                            (article_id, PHOTOS_PER_ARTICLE))
+
+    def forget_photos(self, article_id: int) -> None:
+        with self.lock, self.db:
+            self._row(article_id)
+            self.db.execute("DELETE FROM photos WHERE article_id = ?", (article_id,))
+
     # ---------- Stock ----------
     def book(self, article_id: int, reason: str, amount: int = 1, barcode: str | None = None,
              user: str = "") -> dict:
@@ -337,6 +367,7 @@ class Store:
             quantity = max(0, min(limit, row["quantity"] - booking["delta"]))
             self.db.execute("UPDATE articles SET quantity = ? WHERE id = ?", (quantity, row["id"]))
             self.db.execute("UPDATE bookings SET undone = 1 WHERE id = ?", (booking_id,))
+            self.db.execute("DELETE FROM photos WHERE booking_id = ?", (booking_id,))
             return {"article": self.article(row["id"])}
 
     # ---------- Shopping ----------

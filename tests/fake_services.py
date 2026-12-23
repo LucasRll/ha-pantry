@@ -33,6 +33,7 @@ class FakeServices:
         self.prompts: list[dict] = []
         self.saved: list[dict] = []
         self.status = 200
+        self.on_photo: list = ["Möhren", "Kohlrabi"]
         self.delay = 0.0
         self.foods = {"Penne": 1, "Räuchertofu": 2}
         self.recipe = {"id": 7, "name": "Nudelauflauf", "description": "Aus dem Ofen", "working_time": 20,
@@ -46,7 +47,11 @@ class FakeServices:
         time.sleep(self.delay)
         if self.status != 200:
             return self.status, {"error": {"message": "invalid x-api-key"}}
-        answer = IDEAS if "Aufgabe: Recherchiere" in payload["messages"][0]["content"] else RECIPE
+        content = payload["messages"][0]["content"]
+        if isinstance(content, list):  # a photo
+            return 200, {"stop_reason": "end_turn", "content": [
+                {"type": "text", "text": json.dumps({"articles": self.on_photo}, ensure_ascii=False)}]}
+        answer = IDEAS if "Aufgabe: Recherchiere" in content else RECIPE
         return 200, {"stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1},
                      "content": [{"type": "text", "text": "Gern!\n" + json.dumps(answer)}]}
 

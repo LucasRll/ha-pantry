@@ -1,5 +1,7 @@
-"""HTTP server for the Ingress user interface and its JSON API. Standard library only."""
+"""HTTP server for the Ingress user interface and its JSON API."""
 
+import base64
+import binascii
 import contextlib
 import json
 import logging
@@ -20,6 +22,7 @@ from kitchen import Kitchen
 from shopping import Shopping
 from store import NameTakenError, NotFoundError, Store, StoreError
 from tandoor import TandoorError
+from vision import MAX_NAMES, Vision
 
 log = logging.getLogger("pantry")
 
@@ -28,6 +31,7 @@ STATIC_DIR = (Path(__file__).parent / "static").resolve()
 PORT = int(os.environ.get("PORT", "8099"))
 ALLOWED_CLIENTS = {"172.30.32.2", "127.0.0.1", "::1"}  # Ingress gateway and health check
 MAX_BODY = 128 * 1024
+MAX_PHOTO_BODY = 3 * 1024 * 1024  # the browser scales photos down to about 200 KB
 MAX_IMPORT = 500
 
 mimetypes.add_type("application/wasm", ".wasm")
@@ -52,7 +56,8 @@ def load_options(path: Path) -> dict:
     options = {"min_stock": 1, "claude_api_key": "", "claude_model": "claude-haiku-5-5",
                "max_quantity": 10, "notification": False, "notify_service": "",
                "recipe_model": "claude-sonnet-5-6", "suggestion_count": 4, "max_web_searches": 3,
-               "recipe_web_search": False, "tandoor_url": "", "tandoor_token": "", "tandoor_keyword": "KI-Vorschlag",
+               "recipe_web_search": False, "photo_claude": True,
+               "tandoor_url": "", "tandoor_token": "", "tandoor_keyword": "KI-Vorschlag",
                "pantry_basics": "Salz, Pfeffer, Pflanzenöl, Wasser, Zucker, gängige getrocknete Gewürze"}
     try:
         saved = json.loads(path.read_text("utf-8"))
@@ -68,6 +73,7 @@ class App:
         self.options = options
         self.shopping = Shopping(store, ha or HomeAssistant(), options)
         self.kitchen = Kitchen(store, options)
+        self.vision = Vision(store, options)
 
     def state(self) -> dict:
         rows = self.store.shopping()
@@ -212,6 +218,27 @@ class App:
         return {"results": [self._book(self.store.ensure(name), "add", amount, user=user)
                             for name, amount in entries]}
 
+    def photo(self, body: dict) -> dict:
+        try:
+            jpeg = base64.b64decode(str(body.get("image") or ""), validate=True)
+        except (binascii.Error, ValueError):
+            raise BadRequestError("Das Foto ist nicht lesbar.") from None
+        return self.vision.recognize(jpeg)
+
+    def photo_book(self, body: dict, user: str) -> dict:
+        """Books what the user confirmed. Only a photo with a single article is remembered."""
+        mode, token, chosen = _mode(body), str(body.get("photo") or ""), body.get("names")
+        if not isinstance(chosen, list) or not 0 < len(chosen) <= MAX_NAMES \
+                or not all(isinstance(n, str) and names.key(n) for n in chosen):
+            raise BadRequestError("Bitte mindestens einen Artikel auswählen.")
+        vector = self.vision.vector(token)
+        ids = list(dict.fromkeys(self.store.ensure(name) for name in chosen))
+        results = [self._book(ident, mode, user=user) for ident in ids]
+        if len(ids) == 1 and vector:
+            self.store.learn_photo(ids[0], results[0]["booking"], vector)
+        self.vision.close(token)
+        return {"results": results}
+
     def book(self, article_id: int, body: dict, user: str) -> dict:
         return self._book(article_id, str(body.get("reason")), body.get("amount", 1), user=user)
 
@@ -265,13 +292,13 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
             self._send(200, target.read_bytes(), ctype, "max-age=604800" if rel.startswith("vendor/") else "no-cache")
 
         # ---------- Requests ----------
-        def _body(self) -> dict:
+        def _body(self, limit: int) -> dict:
             # JSON only: simple form posts from other websites fail (CSRF protection)
             if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 raise BadRequestError("Ungültige Anfrage.")
             try:
                 length = int(self.headers.get("Content-Length") or 0)
-                if not 0 <= length <= MAX_BODY:
+                if not 0 <= length <= limit:
                     raise BadRequestError("Die Anfrage ist zu groß.")
                 data = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
@@ -296,7 +323,7 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                 self._json({"error": str(err), "merge_into": err.article_id}, 409)
             except NotFoundError as err:
                 self._json({"error": str(err)}, 404)
-            except (HAError, TandoorError) as err:
+            except (HAError, TandoorError, claude.ClaudeError) as err:
                 self._json({"error": str(err)}, 502)
             except (BadRequestError, StoreError) as err:
                 self._json({"error": str(err)}, 400)
@@ -314,13 +341,18 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
             if self.command == "GET" and not path.startswith("/api/"):
                 self._static("index.html" if path in ("/", "/index.html") else path.removeprefix("/static/"))
                 return
-            body = self._body() if self.command == "POST" else {}
+            body = {}
+            if self.command == "POST":
+                body = self._body(MAX_PHOTO_BODY if path == "/api/photo" else MAX_BODY)
             simple = {
                 "GET /api/state": lambda: app.state(),
                 "GET /api/history": lambda: {"history": app.store.history()},
                 "GET /api/suggest": lambda: {"names": app.suggest(parse_qs(url.query).get("q", [""])[0])},
                 "POST /api/scan": lambda: app.scan(body, self._user()),
                 "POST /api/confirm": lambda: app.confirm(body, self._user()),
+                "POST /api/photo": lambda: app.photo(body),
+                "POST /api/photo/claude": lambda: app.vision.ask_claude(str(body.get("photo") or "")),
+                "POST /api/photo/book": lambda: app.photo_book(body, self._user()),
                 "POST /api/add": lambda: app.add(body, self._user()),
                 "GET /api/shopping": lambda: app.shopping.overview(),
                 "GET /api/shopping/setup": lambda: app.shopping.setup(),
@@ -341,7 +373,7 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
             if route in simple:
                 self._json(simple[route]())
                 return
-            m = re.fullmatch(r"(GET|POST|DELETE) /api/(articles|products|bookings|tandoor)/(\d{1,15})"
+            m = re.fullmatch(r"(GET|POST|DELETE) /api/(articles|products|bookings|tandoor|photos)/(\d{1,15})"
                              r"(?:/(book|merge|undo))?", route, re.ASCII)
             if m:
                 method, kind, ident, action = m.groups()
@@ -352,6 +384,7 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                     ("POST", "articles", "book"): lambda: app.book(int(ident), body, self._user()),
                     ("POST", "articles", "merge"): lambda: app.store.merge(int(ident), _int(body.get("into"))),
                     ("GET", "tandoor", None): lambda: app.kitchen.own_recipe(int(ident)),
+                    ("DELETE", "photos", None): lambda: app.store.forget_photos(int(ident)),
                     ("DELETE", "products", None): lambda: app.store.unlink_product(ident),
                     ("POST", "bookings", "undo"): lambda: app.undo(int(ident)),
                 }.get((method, kind, action))

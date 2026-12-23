@@ -15,6 +15,7 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 - **Continuous barcode scanner** for putting away and using up products
 - **Works without https too:** the live camera needs a secure connection, otherwise the app reads the barcode from a photo
 - **Uniform article names:** brand, size and marketing words are dropped, varieties stay separate (smoked tofu and silken tofu are two articles). Every confirmed name is remembered
+- **Photo recognition** for fruit and vegetables, running locally. It learns from every photo you confirm, and Claude can optionally help with unclear ones
 - **Manual entry** with suggestions, including whole lists such as `2x Penne, Spinat`
 - **Counts packages**, or only "there / gone" for loose fruit and vegetables
 - **Minimum stock** with a default and a value per article, and a view of everything that is missing
@@ -29,7 +30,7 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 1. Pantry (done)
 2. Shopping: Bring! list and Picnic cart, replacing [ha-picnic-bring-sync](https://github.com/LucasRll/ha-picnic-bring-sync) (done)
 3. Cooking: recipe ideas from the pantry, replacing [ha-ai-kochassistent](https://github.com/LucasRll/ha-ai-kochassistent) (done)
-4. Photo recognition for fruit and vegetables, running locally
+4. Photo recognition for fruit and vegetables, running locally (done)
 5. Taking over a delivery in one step
 
 ## Installation
@@ -45,8 +46,9 @@ Home Assistant OS or Supervised is required. For shopping, set up the [Bring!](h
 | Option | Default | Description |
 |---|---|---|
 | `min_stock` | `1` | An article is missing when fewer packages are left. Can be changed per article |
-| `claude_api_key` | – | Optional. For recipe ideas, and for article names when the local rules are unsure |
-| `claude_model` | `claude-haiku-5-5` | Model for these name suggestions |
+| `claude_api_key` | – | Optional. For recipe ideas, and for article names and photos when the local recognition is unsure |
+| `claude_model` | `claude-haiku-5-5` | Model for name suggestions and unclear photos |
+| `photo_claude` | `true` | Send unclear photos to Claude. Only has an effect with an API key |
 | `max_quantity` | `10` | Maximum quantity per item sent to Picnic |
 | `notification` | `false` | Create a Home Assistant notification after each transfer |
 | `notify_service` | – | Optional additional notify service |
@@ -67,18 +69,33 @@ Picnic drops idle connections, and the Home Assistant integration then fails onc
 ## Data and privacy
 
 - Everything is stored in a SQLite database in `/data` and is part of Home Assistant backups. The app stops briefly during a backup.
-- Camera pictures never leave the device. Barcodes are decoded in the browser.
+- Barcodes are decoded in the browser, those pictures never leave the device.
+- Photos of articles are recognised on your Home Assistant machine and not stored, only a numeric fingerprint is. They are sent to the Claude API only with an API key and `photo_claude` turned on, when the local result is unsure or you ask for it.
 - Shopping lists and carts are only accessed through your Home Assistant integrations.
 - For an unknown barcode, only its number is sent to [Open Food Facts](https://world.openfoodfacts.org).
 - With an API key, the product data and your article names are sent to the Claude API when a name is uncertain. Recipe ideas send the names of the food in stock and your wishes.
 - The app is only reachable through Home Assistant Ingress and runs with its own AppArmor profile.
 
+## Photo recognition
+
+A frozen EfficientNet-Lite2 with a small classifier on top recognises 46 kinds of fruit and vegetables and tells packaged goods apart. It runs with ONNX Runtime on the CPU.
+
+| Measured on photos not used for training | First suggestion right | Among the three suggestions |
+|---|---|---|
+| 1,704 phone photos from real shops | 89 % | 97 % |
+| 50 studio photos | 62 % | 78 % |
+
+Six of the 46 kinds (such as broccoli and strawberries) come from the original ImageNet classifier and are not part of these numbers. Kinds the model has never seen are often mistaken for similar ones, until you have confirmed a few photos of them. That is why nothing is booked without a confirmation.
+
+`tools/train_produce.py` creates the model. It uses weights by [ML Illustrated](https://github.com/ml-illustrated/efficientnet_lite2_pytorch_model) (Apache 2.0) and the [GroceryStoreDataset](https://github.com/marcusklasson/GroceryStoreDataset) by Marcus Klasson (MIT). The licenses are in `pantry/app/model`.
+
 ## Development
 
-The app uses only the Python standard library. The barcode decoder [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT) is bundled unmodified.
+Apart from the photo recognition, the app uses only the Python standard library. The barcode decoder [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT) is bundled unmodified.
 
 ```bash
 # Run locally on http://localhost:8099
+pip install -r pantry/requirements.txt
 cd pantry/app && DATA_DIR=/tmp/pantry python3 server.py
 
 # Lint, types and tests
@@ -97,6 +114,7 @@ npx eslint@9 pantry/app/static
 | `kitchen.py`, `cook.py` | Recipe ideas and recipes, prompts |
 | `tandoor.py` | Tandoor 2.x API |
 | `openfoodfacts.py` | Product lookup by barcode |
+| `vision.py`, `model/` | Local photo recognition |
 | `claude.py` | Claude Messages API |
 | `static/` | User interface and barcode scanner |
 

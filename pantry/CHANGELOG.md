@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+Neu: Fotoerkennung für Obst und Gemüse.
+
+- „Foto“ schlägt vor, was zu sehen ist; gebucht wird erst nach deiner Bestätigung, als eingeräumt oder aufgebraucht
+- Die Erkennung läuft vollständig auf deinem Home Assistant und kennt 46 Sorten
+- Sie lernt mit: Bestätigst du ein Foto oder tippst den richtigen Namen ein, erkennt sie den Artikel beim nächsten Mal wieder
+- Optional sieht Claude sich unklare Fotos an und nennt auch mehrere Artikel auf einem Bild. Abschalten kannst du das mit „Unklare Fotos an Claude senden“
+- Das Update ist einmalig deutlich größer als bisher, weil die Bilderkennung mitgeliefert wird
+
 ## 0.4.0
 
 Neues Modul Kochen mit den Funktionen des Kochassistenten:

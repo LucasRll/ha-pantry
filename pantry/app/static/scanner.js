@@ -1,4 +1,4 @@
-// Reads barcodes from the live camera or from a single photo. Pictures never leave the device.
+// Reads barcodes from the live camera or from a single photo. These pictures never leave the device.
 const NATIVE_FORMATS = ["ean_13", "ean_8", "upc_a"];
 let decoder = null;
 
@@ -63,6 +63,12 @@ function loadImage(file) {
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("image")); };
     img.src = url;
   });
+}
+
+/** Scales a photo down for the recognition on the server. Returns base64 JPEG. */
+export async function shrinkPhoto(file) {
+  const img = await loadImage(file);
+  return draw(img, img.naturalWidth, img.naturalHeight, 1024, [1, 1]).toDataURL("image/jpeg", 0.85).split(",")[1];
 }
 
 /** Tries several sizes and the middle of the picture, because phone photos are large and often blurry. */

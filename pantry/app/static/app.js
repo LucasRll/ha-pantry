@@ -1,4 +1,5 @@
 import { initCooking, loadCooking } from "./cooking.js";
+import { initPhoto } from "./photo.js";
 import { liveCameraAllowed, loadDecoder, readPhoto, readVideo } from "./scanner.js";
 import { initShopping, loadShopping } from "./shopping.js";
 import { $, api, el, empty, icon, show, showError, stepper } from "./ui.js";
@@ -181,11 +182,16 @@ async function undo(id) {
   await refresh();
 }
 
-async function addText(text) {
-  const { results } = await api("add", { text });
-  toast(results.length === 1 ? bookedText(results[0], "add") : `${results.length} Artikel eingeräumt`,
+async function booked(results, mode) {
+  const done = mode === "add" ? "eingeräumt" : "ausgetragen";
+  toast(results.length === 1 ? bookedText(results[0], mode) : `${results.length} Artikel ${done}`,
     results.map((r) => r.booking));
   await refresh();
+}
+
+async function addText(text) {
+  const { results } = await api("add", { text });
+  await booked(results, "add");
 }
 
 // ---------- Suggestions while typing ----------
@@ -271,8 +277,14 @@ async function openSheet(id) {
     el("ul", { class: "card rows" }, ...a.products.map((p) => el("li", {},
       el("div", { class: "name" }, p.name || "Ohne Produktname",
         el("small", {}, [p.brand, p.size, p.barcode].filter(Boolean).join(" · "))),
-      el("button", { type: "button", class: "link", onclick: () => forgetProduct(p.barcode) }, "Vergessen")))),
+      el("button", { type: "button", class: "link", onclick: () => forget(`products/${p.barcode}`) }, "Vergessen")))),
   ] : []));
+  if (a.photos) {
+    $("sheet-products").append(el("h3", {}, "Gelernte Fotos"), el("ul", { class: "card rows" }, el("li", {},
+      el("div", { class: "name" }, a.photos === 1 ? "1 Foto" : `${a.photos} Fotos`,
+        el("small", {}, "Damit erkennt die App den Artikel wieder.")),
+      el("button", { type: "button", class: "link", onclick: () => forget(`photos/${a.id}`) }, "Vergessen"))));
+  }
   countingChanged();
   if (!$("sheet").open) $("sheet").showModal();
 }
@@ -327,9 +339,9 @@ function deleteArticle() {
   sheetAction(() => api(`articles/${sheetArticle.id}`, undefined, "DELETE"));
 }
 
-async function forgetProduct(barcode) {
+async function forget(path) {
   try {
-    await api(`products/${barcode}`, undefined, "DELETE");
+    await api(path, undefined, "DELETE");
     await openSheet(sheetArticle.id);
   } catch (err) {
     showError($("sheet-error"), err);
@@ -600,5 +612,6 @@ document.addEventListener("visibilitychange", () => {
 
 initShopping(refresh);
 initCooking({ refresh, toast });
+initPhoto(booked);
 setTab("stock");
 refresh();

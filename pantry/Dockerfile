@@ -1,12 +1,14 @@
-# Base image pinned to a Python minor version and Alpine release for reproducible builds.
-FROM python:3.13-alpine3.25
-
-RUN apk add --no-cache ca-certificates tzdata
+# Base image pinned to a Python minor version and Debian release for reproducible builds.
+# Debian instead of Alpine because onnxruntime has no packages for Alpine.
+FROM python:3.13-slim-trixie
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/data \
     PORT=8099
+
+COPY requirements.txt /tmp/
+RUN pip install --no-cache-dir --no-compile --only-binary=:all: -r /tmp/requirements.txt && rm /tmp/requirements.txt
 
 WORKDIR /app
 COPY app/ /app/

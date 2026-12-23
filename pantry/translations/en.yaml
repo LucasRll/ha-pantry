@@ -4,10 +4,13 @@ configuration:
     description: An article counts as missing when fewer packages are left. 1 means only when nothing is left. Can be changed per article in the app.
   claude_api_key:
     name: Claude API key (optional)
-    description: For recipe ideas, and for article names when the local rules are unsure. Pantry and shopping work without it.
+    description: For recipe ideas, and for article names and photos when the local recognition is unsure. Pantry and shopping work without it.
   claude_model:
-    name: Claude model for article names
-    description: Model used for the name suggestions.
+    name: Claude model for article names and photos
+    description: Model used for name suggestions and unclear photos.
+  photo_claude:
+    name: Send unclear photos to Claude
+    description: Only with an API key. When turned off, photos never leave your home.
   max_quantity:
     name: Maximum quantity per item for Picnic
     description: Protects against typos when sending to Picnic.

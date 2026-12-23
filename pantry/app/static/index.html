@@ -57,6 +57,10 @@
         <button id="scan-use" class="tile use" type="button">
           <svg class="icon"><use href="#i-out"/></svg><strong>Aufgebraucht</strong><span>Barcode scannen</span>
         </button>
+        <button id="photo-open" class="tile wide" type="button">
+          <svg class="icon"><use href="#i-camera"/></svg><strong>Foto</strong><span>Obst und Gemüse ohne Barcode</span>
+        </button>
+        <input id="photo-file" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Foto vom Artikel">
       </div>
       <form id="add-form" class="pill" autocomplete="off">
         <div class="ac-wrap">
@@ -196,6 +200,31 @@
       </div>
       <div id="sheet-products"></div>
       <button id="sheet-delete" class="danger" type="button">Artikel löschen</button>
+    </form>
+  </dialog>
+
+  <!-- What is on the photo -->
+  <dialog id="photo" class="sheet" aria-labelledby="photo-title">
+    <form id="photo-form" autocomplete="off">
+      <header class="sheet-head">
+        <button id="photo-close" type="button">Abbrechen</button>
+        <h2 id="photo-title">Was ist das?</h2>
+        <button id="photo-again" type="button" class="end">Nochmal</button>
+      </header>
+      <img id="photo-image" class="photo" alt="Dein Foto">
+      <p id="photo-status" class="photo-status" aria-live="polite"></p>
+      <p id="photo-error" class="error hidden" role="alert"></p>
+      <ul id="photo-items" class="card rows"></ul>
+      <button id="photo-claude" class="text-button hidden" type="button">Mit Claude erkennen</button>
+      <div class="card fields">
+        <label>Anderer Artikel <input id="photo-name" type="text" maxlength="80" list="photo-names" placeholder="Name"
+          enterkeyhint="done" spellcheck="false"></label>
+      </div>
+      <datalist id="photo-names"></datalist>
+      <div class="confirm-actions">
+        <button id="photo-use" class="secondary" type="button">Aufgebraucht</button>
+        <button id="photo-add" class="primary" type="submit">Einräumen</button>
+      </div>
     </form>
   </dialog>
 

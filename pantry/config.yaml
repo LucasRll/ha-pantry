@@ -1,5 +1,5 @@
 name: Vorrat
-version: "0.4.0"
+version: "0.5.0"
 slug: pantry
 description: Vorrat per Barcode verwalten, mit Bring und Picnic einkaufen, vegane Rezeptideen holen
 url: https://github.com/LucasRll/ha-pantry
@@ -18,6 +18,7 @@ panel_admin: false
 options:
   min_stock: 1
   claude_model: claude-haiku-5-5
+  photo_claude: true
   max_quantity: 10
   notification: false
   recipe_model: claude-sonnet-5-6
@@ -30,6 +31,7 @@ schema:
   min_stock: int(0,99)
   claude_api_key: password?
   claude_model: str
+  photo_claude: bool
   max_quantity: int(1,50)
   notification: bool
   notify_service: match(^notify\..+$)?

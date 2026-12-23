@@ -10,7 +10,13 @@ Das Live-Bild gibt es nur über https, zum Beispiel über die Nabu-Casa-Adresse.
 
 ## Artikel ohne Barcode
 
-Tippe den Namen in das Eingabefeld. Mehrere Artikel trennst du mit Komma, Mengen gehen als „2x Penne“.
+**Foto:** Fotografiere eine Sorte möglichst formatfüllend. Die App schlägt bis zu drei Artikel vor. Wähle den richtigen oder tippe den Namen ein und dann auf „Einräumen“ oder „Aufgebraucht“. Vorher wird nichts gebucht.
+
+Die Erkennung kennt die gängigsten Obst- und Gemüsesorten. Andere kann sie anfangs mit ähnlichen verwechseln. Mit jedem bestätigten Foto lernt sie dazu; meist reichen zwei oder drei Fotos je Artikel. Hat sie etwas Falsches gelernt, tippe beim Artikel unter „Gelernte Fotos“ auf „Vergessen“. „Rückgängig“ nimmt auch das Gelernte zurück.
+
+Mit Claude-Schlüssel fragt die App bei unsicheren Fotos automatisch Claude. Liegen mehrere Sorten auf einem Bild, tippe auf „Mit Claude erkennen“ und hake ab, was stimmt.
+
+**Eintippen:** Tippe den Namen in das Eingabefeld. Mehrere Artikel trennst du mit Komma, Mengen gehen als „2x Penne“.
 
 ## Artikel anpassen
 
@@ -50,8 +56,9 @@ Für neue Ideen brauchst du einen Claude API-Schlüssel, für die eigene Sammlun
 | Option | Beschreibung |
 |---|---|
 | Mindestbestand (Standard) | Sind weniger Packungen da, fehlt der Artikel. 1 heißt: erst wenn nichts mehr da ist. |
-| Claude API-Schlüssel | Optional. Für Rezeptideen und für Artikelnamen, bei denen die lokalen Regeln unsicher sind. |
-| Claude-Modell für Artikelnamen | Modell für die Namensvorschläge |
+| Claude API-Schlüssel | Optional. Für Rezeptideen sowie für Artikelnamen und Fotos, bei denen die lokale Erkennung unsicher ist. |
+| Claude-Modell für Artikelnamen und Fotos | Modell für Namensvorschläge und unklare Fotos |
+| Unklare Fotos an Claude senden | Nur mit API-Schlüssel. Ausgeschaltet verlassen Fotos nie dein Zuhause. |
 | Claude-Modell für Rezepte | Modell für Ideen und ausführliche Rezepte |
 | Anzahl Rezeptideen | 3 bis 5 Gerichte je Anfrage |
 | Höchstzahl Websuchen | Begrenzt Kosten und Wartezeit |
@@ -64,4 +71,4 @@ Für neue Ideen brauchst du einen Claude API-Schlüssel, für die eigene Sammlun
 
 ## Daten
 
-Alles liegt in `/data/pantry.db` und ist im Home-Assistant-Backup enthalten. Die App hält während eines Backups kurz an. Kamerabilder verlassen das Handy nicht. Bei einem unbekannten Barcode geht nur dessen Nummer an Open Food Facts. Mit Claude-Schlüssel gehen bei unsicheren Namen zusätzlich die Produktdaten und deine Artikelnamen an die Claude API, bei Rezeptideen die Namen der vorhandenen Lebensmittel und deine Wünsche.
+Alles liegt in `/data/pantry.db` und ist im Home-Assistant-Backup enthalten. Die App hält während eines Backups kurz an. Barcode-Bilder verlassen das Handy nicht. Fotos von Artikeln gehen an deinen Home Assistant und werden dort nicht gespeichert, nur ein Zahlenmuster zum Wiedererkennen. An Claude gehen sie nur, wenn du einen Schlüssel eingetragen und die Option nicht ausgeschaltet hast. Bei einem unbekannten Barcode geht nur dessen Nummer an Open Food Facts. Mit Claude-Schlüssel gehen bei unsicheren Namen zusätzlich die Produktdaten und deine Artikelnamen an die Claude API, bei Rezeptideen die Namen der vorhandenen Lebensmittel und deine Wünsche.
