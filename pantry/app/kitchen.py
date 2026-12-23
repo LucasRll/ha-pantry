@@ -68,7 +68,7 @@ class Kitchen:
 
     # ---------- Inventory ----------
     def _stock(self) -> list[dict]:
-        return [a for a in self.store.articles() if a["quantity"] > 0 and a["category"] != catalog.HOUSEHOLD]
+        return [a for a in self.store.articles() if a["quantity"] > 0 and a["category"] not in catalog.NOT_FOR_COOKING]
 
     def pantry(self) -> list[str]:
         # The household drinks plant-based milk only; Claude should not have to guess that

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- **Kategorien:** Neue Artikel bekommen ihre Kategorie jetzt aus Wörtern im Namen, aus den Produktdaten von Open Food Facts und, mit API-Schlüssel, von Claude. Was heute unter „Sonstiges“ steht, wird nach dem Update einmal automatisch einsortiert. Von dir gewählte Kategorien bleiben unverändert
+- Neue Kategorien „Baby“ und „Tierbedarf“
+- **Mehrere Packungen:** Nach dem Scannen stellst du mit Plus und Minus ein, wie viele es sind. Das gilt auch für „Aufgebraucht“
+- **Ampel:** Artikel ohne Anzahl sind „da“, „bald leer“ oder „leer“. Was bald leer ist, steht im Reiter „Fehlt“ in einem eigenen Abschnitt und kommt nur auf Bring, wenn du es dort antippst
+
 ## 0.5.1
 
 - Datenschutz: Die Bibliothek für die Fotoerkennung (`onnxruntime`) hat in 0.5.0 ab dem ersten Foto von sich aus versucht, Nutzungsdaten an Microsoft zu senden. Das ist jetzt abgeschaltet

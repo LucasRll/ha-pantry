@@ -126,14 +126,14 @@ def match_product(product_name: str, generic_name: str, brand: str, category_tag
             return hit
     if any(is_plant_drink(t, category_tags) for t in (product_name, generic_name)):
         return Match(PLANT_DRINK_ARTICLE, True, "rule")
-    heads = [_TAIL.split(f"{t} ", maxsplit=1)[0].strip(" ,") for t in texts]
-    for head in heads:
-        hit = exact(head, own) if head else None
+    heads = [head(t) for t in texts]
+    for text in heads:
+        hit = exact(text, own) if text else None
         if hit:
             return Match(hit.name, False, hit.source, _unique(texts, hit.name))
-    found = [name for head in heads for name in _contained(head, own)]
+    found = [name for text in heads for name in _contained(text, own)]
     # Flavoured tofu is a variety of its own ("Tofu Basilikum"), not the flavour
-    if found and not any("tofu" in key(head).split() for head in heads):
+    if found and not any("tofu" in key(text).split() for text in heads):
         return Match(found[0], False, "catalog", _unique(found[1:] + texts, found[0]))
     name = heads[0] or texts[0]
     return Match(name, False, "text", _unique(found + texts, name))
@@ -149,10 +149,18 @@ def _unique(names: list[str], chosen: str) -> list[str]:
     return out[:4]
 
 
-def category_for(name: str) -> str:
+def head(name: str) -> str:
+    """The product itself, without "mit ..." or "in ..."."""
+    return _TAIL.split(f"{name} ", maxsplit=1)[0].strip(" ,")
+
+
+def category_for(name: str, exact: bool = False) -> str:
+    """Category from the built-in list. exact: only for articles that are in it."""
     for k in _keys(name):
         if k in CATALOG:
             return CATALOG[k][1]
+    if exact:
+        return catalog.OTHER
     if "tofu" in key(name).split():
         return catalog.CHILLED
     # "Penne Vollkorn" belongs next to "Penne"; "Apfel Chips" is not fresh fruit, though

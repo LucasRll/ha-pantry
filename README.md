@@ -17,7 +17,9 @@ A Home Assistant app that keeps track of groceries and household items. Scan a p
 - **Uniform article names:** brand, size and marketing words are dropped, varieties stay separate (smoked tofu and silken tofu are two articles). Every confirmed name is remembered
 - **Photo recognition** for fruit and vegetables, running locally. It learns from every photo you confirm, and Claude can optionally help with unclear ones
 - **Manual entry** with suggestions, including whole lists such as `2x Penne, Spinat`
-- **Counts packages**, or only "there / gone" for loose fruit and vegetables
+- **Counts packages**; after a scan set the number with plus and minus
+- **Traffic light** for loose fruit and vegetables: there, running out, gone
+- **Automatic categories** from the name, from Open Food Facts and optionally from Claude
 - **Minimum stock** with a default and a value per article, and a view of everything that is missing
 - **Bring! list:** missing articles are added automatically and checked off when you put them away
 - **Picnic cart:** send the Bring! list with one tap, with selection, quantities, search terms, progress and history. The exact product bought last is used if Picnic knows its barcode
@@ -72,8 +74,8 @@ Picnic drops idle connections, and the Home Assistant integration then fails onc
 - Barcodes are decoded in the browser, those pictures never leave the device.
 - Photos of articles are recognised on your Home Assistant machine and not stored, only a numeric fingerprint is. They are sent to the Claude API only with an API key and `photo_claude` turned on, when the local result is unsure or you ask for it.
 - Shopping lists and carts are only accessed through your Home Assistant integrations.
-- For an unknown barcode, only its number is sent to [Open Food Facts](https://world.openfoodfacts.org).
-- With an API key, the product data and your article names are sent to the Claude API when a name is uncertain. Recipe ideas send the names of the food in stock and your wishes.
+- For an unknown barcode, only its number is sent to [Open Food Facts](https://world.openfoodfacts.org). Known barcodes are looked up there once more if their article has no category.
+- With an API key, the product data and your article names are sent to the Claude API when a name is uncertain, and the names of articles for which no category was found. Recipe ideas send the names of the food in stock and your wishes.
 - The usage statistics that ONNX Runtime sends to Microsoft by default are turned off.
 - The app is only reachable through Home Assistant Ingress and runs with its own AppArmor profile.
 
@@ -110,6 +112,7 @@ npx eslint@9 pantry/app/static
 | `server.py` | HTTP server and JSON API |
 | `store.py` | SQLite database: articles, spellings, products, bookings |
 | `names.py`, `catalog.py` | Local rules and article list for uniform names |
+| `sorting.py` | Finds categories for new articles |
 | `shopping.py`, `quantity.py` | Bring! list and transfer to Picnic |
 | `ha.py` | Home Assistant REST API |
 | `kitchen.py`, `cook.py` | Recipe ideas and recipes, prompts |

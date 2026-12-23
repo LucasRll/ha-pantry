@@ -20,7 +20,8 @@ import openfoodfacts as off
 from ha import HAError, HomeAssistant
 from kitchen import Kitchen
 from shopping import Shopping
-from store import NameTakenError, NotFoundError, Store, StoreError
+from sorting import Sorter, by_tags
+from store import LOW, NameTakenError, NotFoundError, Store, StoreError
 from tandoor import TandoorError
 from vision import MAX_NAMES, Vision
 
@@ -74,11 +75,13 @@ class App:
         self.shopping = Shopping(store, ha or HomeAssistant(), options)
         self.kitchen = Kitchen(store, options)
         self.vision = Vision(store, options)
+        self.sorter = Sorter(store, options)
 
     def state(self) -> dict:
         rows = self.store.shopping()
         articles = [{**a, "list": self.shopping.status(a["id"], rows)} for a in self.store.articles()]
         return {"articles": articles, "categories": catalog.CATEGORIES, "min_stock": self.store.default_min,
+                "sorting": self.sorter.busy,
                 "shopping": {"connected": bool(self.shopping.bring), "error": self.shopping.error}}
 
     def _book(self, article_id: int, reason: str, amount: int = 1, barcode: str | None = None, user: str = "") -> dict:
@@ -90,6 +93,19 @@ class App:
     def _listed(self, article: dict) -> bool:
         """Is the article on its way to the Bring! list or already there?"""
         return article["missing"] and self.shopping.status(article["id"], self.store.shopping()) in ("pending", "bring")
+
+    def change_amount(self, booking_id: int, body: dict) -> dict:
+        """Corrects the number of a booking, so that three packages need only one scan."""
+        missing = {a["id"]: a["missing"] for a in self.store.articles()}
+        result = self.store.change_amount(booking_id, _int(body.get("amount")))
+        article = result["article"]
+        change = result["change"]
+        if change:
+            # Less than booked before is a correction, not a purchase or something used up
+            grown = (change > 0) == (result["reason"] == "add")
+            self.shopping.after_change(article, result["reason"] if grown else "undo", missing[article["id"]],
+                                       abs(change))
+        return {**result, "listed": self._listed(article)}
 
     def undo(self, booking_id: int) -> dict:
         missing = {a["id"]: a["missing"] for a in self.store.articles()}
@@ -196,7 +212,8 @@ class App:
                 suggestion = name
         return {"status": "unknown", "barcode": barcode, "note": note, "suggestion": suggestion,
                 "alternatives": alternatives, "sure": match.sure,
-                "product": {k: product[k] for k in ("name", "brand", "size", "vegan")}}
+                "product": {**{k: product[k] for k in ("name", "brand", "size", "vegan")},
+                            "category": by_tags(product["categories"])}}
 
     def confirm(self, body: dict, user: str) -> dict:
         barcode, mode = _barcode(body), _mode(body)
@@ -205,6 +222,8 @@ class App:
         info = {k: " ".join(str(product.get(k) or "").split())[:120] for k in ("name", "brand", "size")}
         vegan = product.get("vegan")
         info["vegan"] = vegan if vegan in ("vegan", "non-vegan", "maybe") else "unknown"
+        if product.get("category") in ("", *catalog.CATEGORIES):
+            info["category"] = product["category"]
         article_id = self.store.ensure(str(body.get("name") or ""))
         self.store.link_product(barcode, article_id, info)
         return self._book(article_id, mode, barcode=barcode, user=user)
@@ -240,6 +259,8 @@ class App:
         return {"results": results}
 
     def book(self, article_id: int, body: dict, user: str) -> dict:
+        if body.get("reason") == LOW:  # only a hint, the article is still there
+            return {**self.store.book(article_id, LOW, user=user), "listed": False}
         return self._book(article_id, str(body.get("reason")), body.get("amount", 1), user=user)
 
 
@@ -374,7 +395,7 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                 self._json(simple[route]())
                 return
             m = re.fullmatch(r"(GET|POST|DELETE) /api/(articles|products|bookings|tandoor|photos)/(\d{1,15})"
-                             r"(?:/(book|merge|undo))?", route, re.ASCII)
+                             r"(?:/(book|merge|undo|amount))?", route, re.ASCII)
             if m:
                 method, kind, ident, action = m.groups()
                 with_id = {
@@ -386,6 +407,7 @@ def make_handler(app: App, allow_all: bool = False) -> type[BaseHTTPRequestHandl
                     ("GET", "tandoor", None): lambda: app.kitchen.own_recipe(int(ident)),
                     ("DELETE", "photos", None): lambda: app.store.forget_photos(int(ident)),
                     ("DELETE", "products", None): lambda: app.store.unlink_product(ident),
+                    ("POST", "bookings", "amount"): lambda: app.change_amount(int(ident), body),
                     ("POST", "bookings", "undo"): lambda: app.undo(int(ident)),
                 }.get((method, kind, action))
                 if with_id:
@@ -409,6 +431,7 @@ def main() -> None:
     store = Store(DATA_DIR / "pantry.db", int(options["min_stock"]))
     app = App(store, options)
     threading.Thread(target=app.shopping.run, daemon=True).start()
+    threading.Thread(target=app.sorter.run, daemon=True).start()
     app.shopping.wake.set()  # make changes that were still open before a restart
     handler = make_handler(app, os.environ.get("ALLOW_ALL_CLIENTS") == "1")
     server = ThreadingHTTPServer(("0.0.0.0", PORT), handler)

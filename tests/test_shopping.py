@@ -116,6 +116,30 @@ def test_put_away_checks_off(app, fake):
     assert [i["status"] for i in fake.items] == ["completed"]
 
 
+def test_running_out_is_only_put_on_the_list_by_request(app, fake):
+    bananas = add(app, "Bananen")[0]
+    app.book(bananas, {"reason": "low"}, "")
+    app.shopping.process()
+    assert fake.items == []
+    app.request({"articles": [bananas]})
+    assert [i["summary"] for i in fake.items] == ["Bananen"]
+    app.book(bananas, {"reason": "add"}, "")  # bought
+    app.shopping.process()
+    assert fake.items[0]["status"] == "completed"
+
+
+def test_more_packages_after_a_scan_reach_the_list(app, fake):
+    penne = add(app, "3x Penne")[0]
+    booking = use(app, penne)["booking"]
+    assert fake.items == []
+    assert app.change_amount(booking, {"amount": 3})["listed"] is True
+    app.shopping.process()
+    assert [i["summary"] for i in fake.items] == ["Penne"]
+    app.change_amount(booking, {"amount": 2})  # corrected, one is left
+    app.shopping.process()
+    assert [i for i in fake.items if i["status"] == "needs_action"] == []
+
+
 def test_missing_amount_is_written_and_updated(app, fake):
     penne, = add(app, "3x Penne")
     app.update(penne, {"min_stock": 3})

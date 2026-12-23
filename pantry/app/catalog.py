@@ -13,9 +13,13 @@ BREAD = "Brot & Frühstück"
 SNACKS = "Snacks & Süßes"
 DRINKS = "Getränke"
 HOUSEHOLD = "Haushalt & Drogerie"
+BABY = "Baby"
+PETS = "Tierbedarf"
 OTHER = "Sonstiges"
 
-CATEGORIES = [PRODUCE, CHILLED, FROZEN, STAPLES, BAKING, BREAD, SNACKS, DRINKS, HOUSEHOLD, OTHER]
+CATEGORIES = [PRODUCE, CHILLED, FROZEN, STAPLES, BAKING, BREAD, SNACKS, DRINKS, HOUSEHOLD, BABY, PETS,
+              OTHER]
+NOT_FOR_COOKING = {HOUSEHOLD, BABY, PETS}
 
 _LINES = {
     PRODUCE: """
@@ -25,6 +29,7 @@ Aprikosen | Aprikose
 Auberginen | Aubergine
 Avocados | Avocado
 Bananen | Banane
+Bärlauch
 Basilikum | Basilikum frisch
 Birnen | Birne
 Blaubeeren | Heidelbeeren; Kulturheidelbeeren
@@ -37,6 +42,7 @@ Chicorée
 Chilischoten | Chili frisch; Peperoni frisch
 Chinakohl
 Datteltomaten
+Drachenfrucht | Pitahaya
 Dill
 Eisbergsalat
 Erdbeeren | Erdbeere
@@ -46,11 +52,13 @@ Fenchel
 Frühlingszwiebeln | Lauchzwiebeln; Frühlingszwiebel
 Granatapfel | Granatäpfel
 Grapefruits | Grapefruit; Pampelmuse
+Grüne Bohnen | Bohnen grün; Buschbohnen
 Grünkohl
 Gurke | Salatgurke; Gurken; Schlangengurke
 Himbeeren | Himbeere
 Hokkaido-Kürbis | Hokkaido; Kürbis Hokkaido
 Ingwer
+Johannisbeeren | Johannisbeere
 Karotten | Möhren; Karotte; Möhre; Speisemöhren; Mohrrüben
 Kartoffeln festkochend | Speisekartoffeln festkochend; festkochende Kartoffeln
 Kartoffeln mehligkochend | Speisekartoffeln mehligkochend; mehligkochende Kartoffeln
@@ -61,6 +69,8 @@ Knoblauch
 Knollensellerie | Sellerie
 Kohlrabi
 Koriander frisch
+Kresse
+Kürbis
 Lauch | Porree
 Limetten | Limette
 Maiskolben | Zuckermais
@@ -82,8 +92,13 @@ Passionsfrüchte | Passionsfrucht; Maracuja; Maracujas
 Pastinaken | Pastinake
 Petersilie
 Pfirsiche | Pfirsich
+Physalis
 Pflaumen | Zwetschgen; Pflaume
+Pomelo
+Quitten | Quitte
 Radieschen
+Rettich
+Rhabarber
 Rispentomaten | Strauchtomaten; Tomaten an der Rispe
 Rosenkohl
 Rosmarin
@@ -100,6 +115,8 @@ Spitzkohl
 Staudensellerie | Stangensellerie
 Süßkartoffeln | Süßkartoffel
 Tomaten | Tomate
+Thymian frisch
+Topinambur
 Trauben | Weintrauben; Tafeltrauben
 Wassermelone
 Weißkohl
@@ -391,12 +408,22 @@ Rasierklingen
 Wattestäbchen
 Wattepads
 Pflaster
-Windeln
-Feuchttücher | Baby Feuchttücher
 Sonnencreme
 Batterien AA
 Batterien AAA
+""",
+    BABY: """
+Windeln
+Feuchttücher | Baby Feuchttücher
+Babybrei | Brei; Babygläschen; Gläschen
+Milchbrei | Abendbrei
+Folgemilch | Anfangsmilch; Pre-Nahrung; Babymilch
+Quetschies | Quetschie; Fruchtpüree im Beutel
+Wundschutzcreme
+""",
+    PETS: """
 Katzenfutter | Katzen Nassfutter; Katzen Trockenfutter
+Katzensnacks | Katzen Snacks; Leckerlis Katze
 Katzenstreu
 """,
 }

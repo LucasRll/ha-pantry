@@ -9,12 +9,14 @@ from pathlib import Path
 
 import catalog
 import names
+import sorting
 
 log = logging.getLogger("pantry.store")
 
 PACK = "pack"  # counted in packages
 LOOSE = "loose"  # only "there" or "gone", e.g. fruit
 COUNTINGS = (PACK, LOOSE)
+LOW = "low"  # loose article that will soon be gone
 RESTOCK = ("always", "ask", "never")
 PICNIC_BY = ("barcode", "search")
 SYNC_HISTORY = 30
@@ -86,6 +88,15 @@ CREATE TABLE photos (                      -- what confirmed photos look like, n
   vector BLOB NOT NULL
 );
 CREATE INDEX photos_article ON photos(article_id);
+""", """
+ALTER TABLE articles ADD COLUMN low INTEGER NOT NULL DEFAULT 0;       -- 1 = loose article that is running out
+ALTER TABLE bookings ADD COLUMN was_low INTEGER NOT NULL DEFAULT 0;   -- for undo
+ALTER TABLE articles ADD COLUMN sorted INTEGER NOT NULL DEFAULT 0;    -- 1 = "Sonstiges" is right, do not search again
+ALTER TABLE products ADD COLUMN category TEXT;                        -- from Open Food Facts; NULL = never asked
+UPDATE articles SET category = 'Baby'
+  WHERE category = 'Haushalt & Drogerie' AND name IN ('Windeln', 'Feuchttücher');
+UPDATE articles SET category = 'Tierbedarf'
+  WHERE category = 'Haushalt & Drogerie' AND name IN ('Katzenfutter', 'Katzenstreu');
 """]
 
 
@@ -109,6 +120,7 @@ class Store:
     def __init__(self, path: Path, default_min: int = 1) -> None:
         self.default_min = default_min
         self.lock = threading.RLock()
+        self.unsorted_added = threading.Event()  # there is a new article without a category
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
@@ -140,7 +152,8 @@ class Store:
             minimum = min(minimum, 1)
         return {
             "id": row["id"], "name": row["name"], "category": row["category"], "counting": row["counting"],
-            "quantity": row["quantity"], "min_stock": row["min_stock"], "restock": row["restock"],
+            "quantity": row["quantity"], "low": bool(row["low"]),
+            "min_stock": row["min_stock"], "restock": row["restock"],
             "minimum": minimum, "tracked": tracked,
             "picnic_search": row["picnic_search"], "picnic_by": row["picnic_by"],
             # An article that was only added by mistake and undone again is not missing
@@ -164,7 +177,8 @@ class Store:
         with self.lock:
             result = self.article(article_id)
             result["products"] = [dict(r) for r in self.db.execute(
-                "SELECT barcode, name, brand, size, vegan FROM products WHERE article_id = ? ORDER BY name, barcode",
+                "SELECT barcode, name, brand, size, vegan, category FROM products WHERE article_id = ?"
+                " ORDER BY name, barcode",
                 (article_id,))]
             result["photos"] = self.db.execute(
                 "SELECT count(*) FROM photos WHERE article_id = ?", (article_id,)).fetchone()[0]
@@ -186,7 +200,7 @@ class Store:
     def history(self, limit: int = 100) -> list[dict]:
         with self.lock:
             return [dict(r) for r in self.db.execute(
-                "SELECT b.id, b.ts, b.article_id, b.delta, b.reason, b.user, b.undone, a.name, a.counting"
+                "SELECT b.id, b.ts, b.article_id, b.delta, b.reason, b.was_low, b.user, b.undone, a.name, a.counting"
                 " FROM bookings b JOIN articles a ON a.id = b.article_id ORDER BY b.id DESC LIMIT ?", (limit,))]
 
     # ---------- Articles ----------
@@ -205,11 +219,13 @@ class Store:
                 row = self.db.execute("SELECT article_id AS id FROM aliases WHERE key = ?", (k,)).fetchone()
             if row:
                 return row["id"]
-            category = names.category_for(name)
+            category = sorting.by_name(name)
             counting = LOOSE if category == catalog.PRODUCE else PACK
             self.db.execute("DELETE FROM aliases WHERE key = ?", (k,))
             cur = self.db.execute("INSERT INTO articles (name, key, category, counting) VALUES (?, ?, ?, ?)",
                                   (name[:1].upper() + name[1:], k, category, counting))
+            if category == catalog.OTHER:
+                self.unsorted_added.set()
             return int(cur.lastrowid or 0)
 
     def update(self, article_id: int, changes: dict) -> dict:
@@ -229,13 +245,16 @@ class Store:
             if "category" in changes:
                 if changes["category"] not in catalog.CATEGORIES:
                     raise StoreError("Diese Kategorie gibt es nicht.")
-                values["category"] = changes["category"]
+                if changes["category"] != row["category"]:
+                    values.update(category=changes["category"], sorted=1)  # what the user chooses stays
             if "counting" in changes:
                 if changes["counting"] not in COUNTINGS:
                     raise StoreError("Diese Zählweise gibt es nicht.")
                 values["counting"] = changes["counting"]
                 if changes["counting"] == LOOSE:
                     values["quantity"] = min(row["quantity"], 1)
+                else:
+                    values["low"] = 0
             if "restock" in changes:
                 if changes["restock"] not in RESTOCK:
                     raise StoreError("Diese Nachkauf-Regel gibt es nicht.")
@@ -272,7 +291,7 @@ class Store:
             for table in ("products", "aliases", "bookings", "photos"):
                 self.db.execute(f"UPDATE {table} SET article_id = ? WHERE article_id = ?",  # noqa: S608
                                 (into, article_id))
-            self.db.execute("UPDATE articles SET quantity = ?, picnic_search = ? WHERE id = ?",
+            self.db.execute("UPDATE articles SET quantity = ?, low = low AND quantity, picnic_search = ? WHERE id = ?",
                             (min(quantity, MAX_QUANTITY), target["picnic_search"] or source["picnic_search"], into))
             self.db.execute("DELETE FROM articles WHERE id = ?", (article_id,))
             self._alias(source["key"], into)
@@ -293,10 +312,12 @@ class Store:
         with self.lock, self.db:
             self._row(article_id)
             self.db.execute(
-                "INSERT OR REPLACE INTO products (barcode, article_id, name, brand, size, vegan)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO products (barcode, article_id, name, brand, size, vegan, category)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (barcode, article_id, info.get("name", ""), info.get("brand", ""), info.get("size", ""),
-                 info.get("vegan", "unknown")))
+                 info.get("vegan", "unknown"), info.get("category")))
+            if info.get("category"):
+                self.sort_article(article_id, info["category"])
             if info.get("name"):
                 self._alias(names.key(names.clean(info["name"], info.get("brand", ""))), article_id)
 
@@ -310,6 +331,27 @@ class Store:
             # Otherwise the wrong assignment would come back through the remembered spelling
             self.db.execute("DELETE FROM aliases WHERE key = ? AND article_id = ?",
                             (names.key(names.clean(row["name"], row["brand"])), row["article_id"]))
+
+    # ---------- Categories ----------
+    def unsorted(self) -> list[dict]:
+        """Articles in "Sonstiges" that nobody has put there on purpose."""
+        with self.lock:
+            return [dict(r) for r in self.db.execute(
+                "SELECT id, name FROM articles WHERE category = ? AND sorted = 0", (catalog.OTHER,))]
+
+    def sort_article(self, article_id: int, category: str) -> None:
+        """Sets a category that was found automatically. A choice of the user is never changed."""
+        with self.lock, self.db:
+            done = self.db.execute("UPDATE articles SET category = ?, sorted = 1"
+                                   " WHERE id = ? AND category = ? AND sorted = 0",
+                                   (category, article_id, catalog.OTHER)).rowcount
+            if done and category == catalog.PRODUCE:  # same as for fruit from the built-in list, unless it is counted
+                self.db.execute("UPDATE articles SET counting = ? WHERE id = ? AND quantity <= 1 AND NOT EXISTS"
+                                " (SELECT 1 FROM products WHERE article_id = articles.id)", (LOOSE, article_id))
+
+    def set_product_category(self, barcode: str, category: str) -> None:
+        with self.lock, self.db:
+            self.db.execute("UPDATE products SET category = ? WHERE barcode = ?", (category, barcode))
 
     # ---------- Photos ----------
     def photos(self) -> list[tuple[str, bytes]]:
@@ -333,7 +375,10 @@ class Store:
     # ---------- Stock ----------
     def book(self, article_id: int, reason: str, amount: int = 1, barcode: str | None = None,
              user: str = "") -> dict:
-        """reason: add (put away), use (used up) or set (corrected count). Returns booking id and article."""
+        """Returns booking id and article.
+
+        reason: add (put away), use (used up), set (corrected count) or low (loose article that is running out)
+        """
         if type(amount) is not int or not 0 <= amount <= MAX_QUANTITY:
             raise StoreError("Diese Menge ist nicht möglich.")
         with self.lock, self.db:
@@ -345,15 +390,41 @@ class Store:
                 new = max(0, old - amount)
             elif reason == "set":
                 new = amount
+            elif reason == LOW:
+                if row["counting"] != LOOSE:
+                    raise StoreError("Das geht nur bei Artikeln ohne Anzahl.")
+                new = 1
             else:
                 raise StoreError("Unbekannte Buchung.")
             new = min(new, 1 if row["counting"] == LOOSE else MAX_QUANTITY)
-            self.db.execute("UPDATE articles SET quantity = ? WHERE id = ?", (new, article_id))
+            self.db.execute("UPDATE articles SET quantity = ?, low = ? WHERE id = ?",
+                            (new, int(reason == LOW), article_id))
             # A booking without a change counts too: "used up" on an unknown stock means it is missing now
             cur = self.db.execute(
-                "INSERT INTO bookings (ts, article_id, barcode, delta, reason, user) VALUES (?, ?, ?, ?, ?, ?)",
-                (int(time.time()), article_id, barcode, new - old, reason, user))
+                "INSERT INTO bookings (ts, article_id, barcode, delta, reason, was_low, user)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (int(time.time()), article_id, barcode, new - old, reason, row["low"], user))
             return {"booking": cur.lastrowid, "delta": new - old, "article": self.article(article_id)}
+
+    def change_amount(self, booking_id: int, amount: int) -> dict:
+        """Corrects how many packages were put away or used up, e.g. after scanning one of three."""
+        if type(amount) is not int or not 1 <= amount <= MAX_QUANTITY:
+            raise StoreError("Diese Menge ist nicht möglich.")
+        with self.lock, self.db:
+            booking = self.db.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            if booking is None or booking["undone"]:
+                raise NotFoundError("Die Buchung gibt es nicht mehr.")
+            row = self._row(booking["article_id"])
+            if row["counting"] != PACK or booking["reason"] not in ("add", "use"):
+                raise StoreError("Bei dieser Buchung lässt sich die Anzahl nicht ändern.")
+            before = row["quantity"] - booking["delta"]
+            new = before + amount if booking["reason"] == "add" else before - amount
+            new = max(0, min(MAX_QUANTITY, new))
+            self.db.execute("UPDATE articles SET quantity = ? WHERE id = ?", (new, row["id"]))
+            self.db.execute("UPDATE bookings SET delta = ? WHERE id = ?", (new - before, booking_id))
+            return {"booking": booking_id, "delta": new - before, "change": new - before - booking["delta"],
+                    "reason": booking["reason"],
+                    "article": self.article(row["id"])}
 
     def undo(self, booking_id: int) -> dict:
         with self.lock, self.db:
@@ -365,7 +436,8 @@ class Store:
             row = self._row(booking["article_id"])
             limit = 1 if row["counting"] == LOOSE else MAX_QUANTITY
             quantity = max(0, min(limit, row["quantity"] - booking["delta"]))
-            self.db.execute("UPDATE articles SET quantity = ? WHERE id = ?", (quantity, row["id"]))
+            low = int(row["counting"] == LOOSE and quantity > 0 and booking["was_low"])
+            self.db.execute("UPDATE articles SET quantity = ?, low = ? WHERE id = ?", (quantity, low, row["id"]))
             self.db.execute("UPDATE bookings SET undone = 1 WHERE id = ?", (booking_id,))
             self.db.execute("DELETE FROM photos WHERE booking_id = ?", (booking_id,))
             return {"article": self.article(row["id"])}

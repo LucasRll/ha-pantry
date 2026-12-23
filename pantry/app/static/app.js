@@ -8,6 +8,7 @@ import { $, api, el, empty, icon, show, showError, stepper } from "./ui.js";
 let state = { articles: [], categories: [], min_stock: 1, shopping: { connected: false, error: "" } };
 const skipped = new Set(); // missing articles the user does not want on the list right now
 let tab = "stock";
+let sortTimer = null;
 const TITLES = { stock: "Vorrat", missing: "Fehlt", shopping: "Einkauf", cooking: "Kochen", history: "Verlauf" };
 
 const isLoose = (a) => a.counting === "loose";
@@ -17,6 +18,8 @@ async function refresh() {
     state = await api("state");
     showError($("error"));
     render();
+    clearTimeout(sortTimer);
+    if (state.sorting) sortTimer = setTimeout(refresh, 4000); // new articles are getting a category right now
     if (tab === "history") await renderHistory();
     if (tab === "shopping") await loadShopping();
   } catch (err) {
@@ -37,14 +40,23 @@ function setTab(name) {
   if (name === "history") renderHistory().catch((err) => showError($("error"), err));
 }
 
+/** For articles without a number: there, running out, gone. The symbols work without seeing the colours. */
+function trafficLight(a) {
+  const now = !a.quantity ? "use" : a.low ? "low" : "add";
+  const light = (reason, look, sign, label) => el("button", {
+    type: "button", role: "radio", class: look, "aria-checked": String(now === reason), "aria-label": label, title: label,
+    onclick: () => { if (now !== reason) book(a, reason); },
+  }, icon(sign));
+  return el("div", { class: "light", role: "radiogroup", "aria-label": a.name },
+    light("add", "there", "check", "da"), light("low", "low", "low", "bald leer"), light("use", "empty-now", "x", "leer"));
+}
+
 function articleRow(a) {
   const name = el("button", { type: "button", class: "name", onclick: () => openSheet(a.id) }, a.name,
+    a.low ? el("small", { class: "soon" }, "bald leer") : null,
     a.missing && a.restock === "ask" ? el("small", {}, "nachfragen") : null);
   const control = isLoose(a)
-    ? el("input", {
-      type: "checkbox", class: "switch", role: "switch", checked: a.quantity > 0, "aria-label": `${a.name} ist da`,
-      onchange: (e) => book(a, e.target.checked ? "add" : "use"),
-    })
+    ? trafficLight(a)
     : stepper(a.name, a.quantity, a.quantity ? () => book(a, "use") : null, () => book(a, "add"),
       ["aufgebraucht", "hinzufügen"]);
   return el("li", { class: a.quantity ? "" : "gone" }, name, control);
@@ -63,7 +75,9 @@ function groups(articles) {
 function render() {
   const inStock = state.articles.filter((a) => a.quantity > 0);
   const missing = state.articles.filter((a) => a.missing);
-  $("summary").textContent = `${inStock.length} Artikel da, ${missing.length} ${missing.length === 1 ? "fehlt" : "fehlen"}`;
+  const low = state.articles.filter((a) => a.low);
+  $("summary").textContent = [`${inStock.length} Artikel da`, low.length ? `${low.length} bald leer` : "",
+    `${missing.length} ${missing.length === 1 ? "fehlt" : "fehlen"}`].filter(Boolean).join(", ");
   $("missing-count").textContent = String(missing.length);
   show($("missing-count"), missing.length > 0);
 
@@ -77,18 +91,31 @@ function render() {
     $("stock").append(words[0] ? empty("search", "Nichts gefunden", "Dazu gibt es keinen Artikel.")
       : empty("stock", "Noch nichts im Vorrat", "Tippe auf „Einräumen“ und scanne das erste Produkt."));
   }
-  renderMissing(missing);
+  renderMissing(missing, low);
 }
 
-function renderMissing(missing) {
+function lowRows(low) {
+  if (!low.length) return [];
+  const side = (a) => {
+    if (!state.shopping.connected) return trafficLight(a);
+    if (a.list === "bring" || a.list === "pending") return el("small", {}, "auf Bring");
+    if (a.list === "ordered") return el("small", {}, "unterwegs");
+    return el("button", { type: "button", class: "link", onclick: () => putOnList([a.id]) }, "Auf Bring");
+  };
+  return [el("h3", {}, "Bald leer"), el("ul", { class: "card rows" }, ...low.map((a) => el("li", {},
+    el("button", { type: "button", class: "name", onclick: () => openSheet(a.id) }, a.name), side(a))))];
+}
+
+function renderMissing(missing, low) {
   const box = $("missing");
   if (!missing.length) {
-    box.replaceChildren(empty("check", "Alles da", "Gerade fehlt nichts."));
+    box.replaceChildren(...(low.length ? [el("p", { class: "note" }, "Gerade fehlt nichts.")]
+      : [empty("check", "Alles da", "Gerade fehlt nichts.")]), ...lowRows(low));
     return;
   }
   if (!state.shopping.connected) {
     box.replaceChildren(el("p", { class: "note" }, "In den Einstellungen kannst du deine Bring-Liste auswählen. ",
-      "Dann landet, was fehlt, automatisch dort."), ...groups(missing));
+      "Dann landet, was fehlt, automatisch dort."), ...groups(missing), ...lowRows(low));
     return;
   }
   const part = (title, list, ...extra) => (list.length
@@ -109,7 +136,8 @@ function renderMissing(missing) {
     ...part("Auf Bring", missing.filter((a) => a.list === "bring" || a.list === "pending").map((a) => el("li", {},
       el("div", { class: "name" }, a.name, a.list === "pending" ? el("small", {}, "wird noch eingetragen") : null)))),
     ...part("Unterwegs von Picnic", missing.filter((a) => a.list === "ordered").map((a) => el("li", {},
-      el("div", { class: "name" }, a.name), again(a)))));
+      el("div", { class: "name" }, a.name), again(a)))),
+    ...lowRows(low));
   if (state.shopping.error) box.prepend(el("p", { class: "error" }, `Bring: ${state.shopping.error}`));
 }
 
@@ -127,8 +155,9 @@ async function renderHistory() {
   const time = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const label = (b) => {
     if (b.reason === "use") return "aufgebraucht";
+    if (b.reason === "low") return "bald leer";
     if (b.reason === "set") return `Anzahl korrigiert (${b.delta > 0 ? "+" : ""}${b.delta})`;
-    return b.counting === "loose" ? "eingeräumt" : `eingeräumt (+${b.delta})`;
+    return b.counting === "loose" ? "da" : `eingeräumt (+${b.delta})`;
   };
   $("history").replaceChildren(...history.map((b) => el("li", { class: b.undone ? "undone" : "" },
     el("div", { class: "name" }, b.name,
@@ -153,6 +182,7 @@ function toast(text, bookings = []) {
 }
 
 function bookedText({ article, delta, listed }, mode) {
+  if (mode === "low") return `${article.name}: bald leer`;
   if (mode === "use") {
     const list = listed ? ", kommt auf Bring" : "";
     if (!delta) return `${article.name}: war schon leer${list}`;
@@ -352,13 +382,52 @@ async function forget(path) {
 const scan = { session: 0, mode: "add", stream: null, busy: false, live: false, last: "", lastSeen: 0, pending: null };
 
 function setStatus(text, booking = null) {
+  show($("scan-count"), false);
+  scan.counting = null;
   $("scan-status").textContent = text;
   show($("scan-undo"), booking !== null);
   $("scan-undo").onclick = async () => {
     show($("scan-undo"), false);
+    show($("scan-count"), false);
+    scan.counting = null;
     await undo(booking);
     $("scan-status").textContent = "Zurückgenommen.";
   };
+}
+
+/** After a scan: set how many packages it were, without scanning each one. */
+function askAmount(result) {
+  setStatus(bookedText(result, scan.mode), result.booking);
+  const using = scan.mode === "use";
+  if (isLoose(result.article) || !result.delta) return;
+  const most = using ? result.article.quantity - result.delta : 999;
+  let wanted = 1;
+  let sent = 1;
+  let sending = false;
+  const send = async () => {
+    if (sending) return;
+    sending = true;
+    try {
+      while (sent !== wanted) {
+        const amount = wanted;
+        const changed = await api(`bookings/${result.booking}/amount`, { amount });
+        sent = amount;
+        // Another product may have been scanned in the meantime
+        if (scan.counting === result.booking) $("scan-status").textContent = bookedText(changed, using ? "use" : "add");
+      }
+    } catch (err) {
+      wanted = sent;
+      if (scan.counting === result.booking) { draw(); $("scan-status").textContent = err.message; }
+    }
+    sending = false;
+    refresh();
+  };
+  const set = (n) => () => { wanted = n; draw(); send(); };
+  const draw = () => $("scan-count").replaceChildren(stepper(result.article.name, wanted,
+    wanted > 1 ? set(wanted - 1) : null, wanted < most ? set(wanted + 1) : null, ["eine weniger", "eine mehr"]));
+  scan.counting = result.booking;
+  draw();
+  show($("scan-count"));
 }
 
 function photoMode(hint) {
@@ -443,7 +512,7 @@ async function handleCode(barcode) {
     if (result.status === "booked") refresh();
     if (session !== scan.session) return;
     if (result.status === "booked") {
-      setStatus(bookedText(result, scan.mode), result.booking);
+      askAmount(result);
     } else {
       askName(result);
       return; // stays busy until the name is confirmed or skipped
@@ -497,7 +566,7 @@ async function confirmName(event) {
   if (button) button.disabled = true;
   try {
     const result = await api("confirm", { barcode, product, mode: scan.mode, name: $("confirm-name").value });
-    setStatus(bookedText(result, scan.mode), result.booking);
+    askAmount(result);
     endConfirm();
     refresh();
   } catch (err) {

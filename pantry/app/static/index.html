@@ -35,7 +35,11 @@
     <symbol id="i-c6" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M9 9v.1M14.500 8.500v.1M12 13v.1M8.500 15v.1M15.500 14.500v.1"/></symbol>
     <symbol id="i-c7" viewBox="0 0 24 24"><path d="M6 4h12l-1.500 16h-9zM6.700 10h10.600"/></symbol>
     <symbol id="i-c8" viewBox="0 0 24 24"><path d="M10 9V5h5M10 7h4a3 3 0 0 1 3 2M8 11.500A2.500 2.500 0 0 1 10.500 9h1a2.500 2.500 0 0 1 2.500 2.500c2 1.500 2.500 3 2.500 5V20h-11v-3.500c0-2 .5-3.500 2.500-5z"/></symbol>
-    <symbol id="i-c9" viewBox="0 0 24 24"><path d="M6.500 12v.1M12 12v.1M17.500 12v.1"/></symbol>
+    <symbol id="i-c9" viewBox="0 0 24 24"><circle cx="12" cy="12.500" r="7.500"/><path d="M9.500 11.500v.1M14.500 11.500v.1M9.500 15a3.500 3.500 0 0 0 5 0M12 5c0-1.500 1.500-2 2-1"/></symbol>
+    <symbol id="i-c10" viewBox="0 0 24 24"><path d="M12 12c-2.500 0-5 3-5 5.200 0 1.800 1.700 2.300 2.800 1.900 1.500-.5 2.900-.5 4.400 0 1.100.4 2.800-.1 2.800-1.900C17 15 14.500 12 12 12zM5.500 11.500v.6M9.200 6.500v.8M14.800 6.500v.8M18.500 11.500v.6"/></symbol>
+    <symbol id="i-c11" viewBox="0 0 24 24"><path d="M6.500 12v.1M12 12v.1M17.500 12v.1"/></symbol>
+    <symbol id="i-low" viewBox="0 0 24 24"><path d="M12 6v7M12 17.500v.1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
   </svg>
 
   <main id="app">
@@ -173,7 +177,7 @@
         <label>Zählweise
           <select id="f-counting">
             <option value="pack">Packungen</option>
-            <option value="loose">nur da / leer</option>
+            <option value="loose">Ampel: da / bald leer / leer</option>
           </select>
         </label>
         <label id="f-quantity-row">Anzahl <input id="f-quantity" type="number" min="0" max="999" inputmode="numeric" required></label>
@@ -312,6 +316,7 @@
     </div>
     <div class="scan-bottom">
       <p id="scan-status" aria-live="polite"></p>
+      <div id="scan-count" class="scan-count hidden"></div>
       <button id="scan-undo" class="hidden" type="button">Rückgängig</button>
       <form id="confirm" class="confirm hidden" autocomplete="off">
         <p id="confirm-product" class="footnote"></p>

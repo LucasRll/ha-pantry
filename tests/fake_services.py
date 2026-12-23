@@ -33,6 +33,7 @@ class FakeServices:
         self.prompts: list[dict] = []
         self.saved: list[dict] = []
         self.status = 200
+        self.sorted_into = {"Zitronengras": "Obst & Gemüse", "Dings": "Unsinn"}
         self.on_photo: list = ["Möhren", "Kohlrabi"]
         self.delay = 0.0
         self.foods = {"Penne": 1, "Räuchertofu": 2}
@@ -48,6 +49,10 @@ class FakeServices:
         if self.status != 200:
             return self.status, {"error": {"message": "invalid x-api-key"}}
         content = payload["messages"][0]["content"]
+        if "kategorien" in content:
+            found = {n: self.sorted_into.get(n, "Sonstiges") for n in json.loads(content)["artikel"]}
+            return 200, {"stop_reason": "end_turn", "content": [
+                {"type": "text", "text": json.dumps({"categories": found}, ensure_ascii=False)}]}
         if isinstance(content, list):  # a photo
             return 200, {"stop_reason": "end_turn", "content": [
                 {"type": "text", "text": json.dumps({"articles": self.on_photo}, ensure_ascii=False)}]}

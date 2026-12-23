@@ -2,7 +2,7 @@
 
 ## Einräumen und Aufbrauchen
 
-**Einräumen** und **Aufgebraucht** öffnen den Scanner. Er bleibt offen, bis du auf „Fertig“ tippst. Bekannte Barcodes werden sofort gebucht. Um dasselbe Produkt zweimal zu zählen, nimm es kurz aus dem Bild und halte es wieder hinein.
+**Einräumen** und **Aufgebraucht** öffnen den Scanner. Er bleibt offen, bis du auf „Fertig“ tippst. Bekannte Barcodes werden sofort als eine Packung gebucht. Hast du mehrere davon, stellst du die Anzahl direkt danach mit Plus und Minus ein.
 
 Beim ersten Scan eines Produkts schlägt die App einen Namen vor. Prüfe ihn und tippe auf „Merken“. Danach wird dieser Barcode immer diesem Artikel zugeordnet.
 
@@ -18,9 +18,23 @@ Mit Claude-Schlüssel fragt die App bei unsicheren Fotos automatisch Claude. Lie
 
 **Eintippen:** Tippe den Namen in das Eingabefeld. Mehrere Artikel trennst du mit Komma, Mengen gehen als „2x Penne“.
 
+## Ampel für Artikel ohne Anzahl
+
+Loses Obst und Gemüse zählt die App nicht. Stattdessen tippst du an, wie es darum steht:
+
+| Zeichen | Bedeutung |
+|---|---|
+| grün, Haken | da |
+| gelb, Ausrufezeichen | bald leer |
+| rot, Kreuz | leer |
+
+„Bald leer“ steht im Reiter „Fehlt“ in einem eigenen Abschnitt. Auf Bring kommt der Artikel erst, wenn du ihn dort antippst oder wenn er leer ist. Jeder Artikel lässt sich unter „Zählweise“ auf die Ampel umstellen.
+
 ## Artikel anpassen
 
 Tippe in der Liste auf den Namen. Dort änderst du Name, Kategorie, Zählweise, Anzahl und Mindestbestand oder löst einen falsch zugeordneten Barcode. Gibst du einen Namen ein, den es schon gibt, kannst du beide Artikel zusammenführen.
+
+Die Kategorie sucht die App selbst: zuerst nach dem Namen, dann nach den Produktdaten von Open Food Facts, zuletzt mit Claude, falls ein API-Schlüssel eingetragen ist. Wählst du selbst eine Kategorie, bleibt sie.
 
 | Nachkaufen | Bedeutung |
 |---|---|
@@ -45,7 +59,7 @@ Wähle über das Symbol oben rechts unter „Einstellungen“ deine Bring-Liste 
 
 ## Kochen
 
-Wähle deine Wünsche und tippe auf „Ideen holen“. Die App durchsucht zuerst Tandoor, danach recherchiert Claude neue vegane Gerichte. Berücksichtigt wird nur, was gerade im Vorrat ist, ohne Haushalt und Drogerie. Du kannst die App währenddessen verlassen.
+Wähle deine Wünsche und tippe auf „Ideen holen“. Die App durchsucht zuerst Tandoor, danach recherchiert Claude neue vegane Gerichte. Berücksichtigt wird nur, was gerade im Vorrat ist, ohne Haushalt, Baby und Tierbedarf. Du kannst die App währenddessen verlassen.
 
 Im Rezept hakst du Schritte durch Antippen ab. Fehlende Zutaten setzt du mit einem Tipp auf Bring. „Fertig gekocht“ fragt, was aufgebraucht ist; ohne deine Auswahl wird nichts ausgetragen. Ausführliche Rezepte bleiben 7 Tage gespeichert und kosten beim erneuten Öffnen nichts.
 
@@ -71,4 +85,4 @@ Für neue Ideen brauchst du einen Claude API-Schlüssel, für die eigene Sammlun
 
 ## Daten
 
-Alles liegt in `/data/pantry.db` und ist im Home-Assistant-Backup enthalten. Die App hält während eines Backups kurz an. Barcode-Bilder verlassen das Handy nicht. Fotos von Artikeln gehen an deinen Home Assistant und werden dort nicht gespeichert, nur ein Zahlenmuster zum Wiedererkennen. An Claude gehen sie nur, wenn du einen Schlüssel eingetragen und die Option nicht ausgeschaltet hast. Bei einem unbekannten Barcode geht nur dessen Nummer an Open Food Facts. Mit Claude-Schlüssel gehen bei unsicheren Namen zusätzlich die Produktdaten und deine Artikelnamen an die Claude API, bei Rezeptideen die Namen der vorhandenen Lebensmittel und deine Wünsche.
+Alles liegt in `/data/pantry.db` und ist im Home-Assistant-Backup enthalten. Die App hält während eines Backups kurz an. Barcode-Bilder verlassen das Handy nicht. Fotos von Artikeln gehen an deinen Home Assistant und werden dort nicht gespeichert, nur ein Zahlenmuster zum Wiedererkennen. An Claude gehen sie nur, wenn du einen Schlüssel eingetragen und die Option nicht ausgeschaltet hast. Bei einem unbekannten Barcode geht nur dessen Nummer an Open Food Facts. Zum Einsortieren fragt die App bekannte Barcodes ohne Kategorie dort einmal nach. Mit Claude-Schlüssel gehen die Namen von Artikeln, die sich nicht einsortieren lassen, an die Claude API. Bei unsicheren Namen sind es zusätzlich die Produktdaten und deine Artikelnamen, bei Rezeptideen die Namen der vorhandenen Lebensmittel und deine Wünsche.

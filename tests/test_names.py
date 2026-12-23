@@ -2,6 +2,7 @@ import pytest
 
 import catalog
 import names
+import sorting
 
 
 @pytest.mark.parametrize(("product", "generic", "brand", "expected"), [
@@ -66,6 +67,6 @@ def test_catalog_spellings_are_unique():
 
 @pytest.mark.parametrize(("name", "category"), [
     ("Penne", catalog.STAPLES), ("Penne Vollkorn", catalog.STAPLES), ("Tofu Basilikum", catalog.CHILLED),
-    ("Apfel Chips", catalog.OTHER), ("Irgendwas", catalog.OTHER)])
+    ("Apfel Chips", catalog.SNACKS), ("Irgendwas", catalog.OTHER)])
 def test_category(name, category):
-    assert names.category_for(name) == category
+    assert sorting.by_name(name) == category
